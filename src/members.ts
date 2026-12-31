@@ -47,7 +47,7 @@ export async function RemoveMember(
   }
   const countRow = await queryRows<{ count: number }>(
     app,
-    `SELECT COUNT(*)::int AS count FROM tasks WHERE goal_id = $1 AND assignee_id = $2 AND status = 'pending'`,
+    `SELECT COUNT(*)::int AS count FROM tasks WHERE goal_id = $1 AND assignee_id = $2 AND status IN ('pending', 'doing')`,
     [goalID, userId],
   )
   const pendingCount = countRow.length > 0 ? Number(countRow[0].count) : 0
@@ -69,7 +69,7 @@ export async function RemoveMember(
     const sql = app.sql
     await sql.transaction([
       sql.query(
-        `UPDATE tasks SET assignee_id = $1, updated_at = NOW() WHERE goal_id = $2 AND assignee_id = $3 AND status = 'pending'`,
+        `UPDATE tasks SET assignee_id = $1, updated_at = NOW() WHERE goal_id = $2 AND assignee_id = $3 AND status IN ('pending', 'doing')`,
         [target, goalID, userId],
       ),
       sql.query(`DELETE FROM goal_members WHERE goal_id = $1 AND user_id = $2`, [goalID, userId]),

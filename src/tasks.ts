@@ -11,6 +11,7 @@ import {
   requireTaskAccess,
   StatusCompleted,
   taskViewToItem,
+  TaskDoing,
   TaskDone,
   TaskEnded,
   TaskPending,
@@ -426,20 +427,41 @@ export async function UpdateTask(app: App, uid: string, req: UpdateTaskReq): Pro
   return { task: await taskItemByID(app, req.id) }
 }
 
+// StartTask 把待跟进的事项标记为跟进中；已完成/已结束的事项不可再改状态。
+export async function StartTask(app: App, uid: string, id: string): Promise<TaskResp> {
+  const { task } = await requireTaskAccess(app, uid, id)
+  if (task.status === TaskDoing) {
+    return { task: await taskItemByID(app, id) }
+  }
+  if (task.status !== TaskPending) {
+    throw BadRequest(task.status === TaskEnded ? '循环已结束，不可修改状态' : '已完成的事项不可修改状态')
+  }
+  await queryRows(app, `UPDATE tasks SET status = $1, updated_at = NOW() WHERE id = $2`, [
+    TaskDoing,
+    id,
+  ])
+  return { task: await taskItemByID(app, id) }
+}
+
 export async function CompleteTask(app: App, uid: string, id: string): Promise<TaskResp> {
   const { task } = await requireTaskAccess(app, uid, id)
-  if (!task.is_recurring) {
-    if (task.status !== TaskDone) {
-      await queryRows(
-        app,
-        `UPDATE tasks SET status = $1, completed_at = NOW(), completed_by = $2, updated_at = NOW() WHERE id = $3`,
-        [TaskDone, uid, id],
-      )
+  // 只允许 跟进中 → 已完成，不能从待跟进直接完成。
+  if (task.status !== TaskDoing) {
+    if (task.status === TaskPending) {
+      throw BadRequest('请先点一次勾选框，标记为跟进中')
     }
+    throw BadRequest(task.status === TaskEnded ? '循环已结束，不可修改状态' : '已完成的事项不可修改状态')
+  }
+  if (!task.is_recurring) {
+    await queryRows(
+      app,
+      `UPDATE tasks SET status = $1, completed_at = NOW(), completed_by = $2, updated_at = NOW() WHERE id = $3`,
+      [TaskDone, uid, id],
+    )
     return { task: await taskItemByID(app, id) }
   }
 
-  // 循环事项:锁定任务行 → 记录本次完成 → 推进到下一期或结束循环(原子完成)。
+  // 循环事项:锁定任务行 → 记录本次完成 → 推进到下一期(重新回到待跟进)或结束循环。
   // 单条 CTE 语句实现与 Go 版事务一致的语义;若期间被并发修改则重新读取后重试。
   let cur: TaskRow = task
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -451,7 +473,7 @@ export async function CompleteTask(app: App, uid: string, id: string): Promise<T
       app,
       `WITH cur AS (
          SELECT id, due_date, status FROM tasks
-         WHERE id = $1 AND due_date = $7 AND status = 'pending'
+         WHERE id = $1 AND due_date = $7 AND status = $8
          FOR UPDATE
        ), occ AS (
          INSERT INTO task_occurrences (id, task_id, occur_date, completed_at, completed_by)
@@ -460,7 +482,7 @@ export async function CompleteTask(app: App, uid: string, id: string): Promise<T
        ), upd AS (
          UPDATE tasks t SET
            due_date = CASE WHEN $4::boolean THEN $5::text ELSE t.due_date END,
-           status = CASE WHEN $4::boolean THEN t.status ELSE $6::text END,
+           status = CASE WHEN $4::boolean THEN $9::text ELSE $6::text END,
            completed_at = CASE WHEN $4::boolean THEN t.completed_at ELSE NOW() END,
            completed_by = CASE WHEN $4::boolean THEN t.completed_by ELSE $3::text END,
            updated_at = NOW()
@@ -468,7 +490,17 @@ export async function CompleteTask(app: App, uid: string, id: string): Promise<T
          RETURNING t.id
        )
        SELECT (SELECT COUNT(*)::int FROM occ) AS inserted, (SELECT COUNT(*)::int FROM upd) AS updated`,
-      [id, crypto.randomUUID(), uid, advance, advance ? next : '', TaskEnded, cur.due_date],
+      [
+        id,
+        crypto.randomUUID(),
+        uid,
+        advance,
+        advance ? next : '',
+        TaskEnded,
+        cur.due_date,
+        TaskDoing,
+        TaskPending,
+      ],
     )
     if (res && Number(res.inserted) > 0) {
       return { task: await taskItemByID(app, id) }
@@ -477,55 +509,15 @@ export async function CompleteTask(app: App, uid: string, id: string): Promise<T
     if (!fresh) {
       throw NotFound('该事项不存在或你无权访问')
     }
-    if (fresh.status !== TaskPending) {
-      throw BadRequest('循环已结束，无法继续完成')
+    if (fresh.status === TaskPending) {
+      throw BadRequest('请先点一次勾选框，标记为跟进中')
+    }
+    if (fresh.status !== TaskDoing) {
+      throw BadRequest(fresh.status === TaskEnded ? '循环已结束，不可修改状态' : '已完成的事项不可修改状态')
     }
     cur = fresh
   }
   throw new Error('并发冲突，请重试')
-}
-
-export async function UncompleteTask(app: App, uid: string, id: string): Promise<TaskResp> {
-  const { task } = await requireTaskAccess(app, uid, id)
-  if (!task.is_recurring) {
-    if (task.status === TaskDone) {
-      await queryRows(
-        app,
-        `UPDATE tasks SET status = $1, completed_at = NULL, completed_by = NULL, updated_at = NOW() WHERE id = $2`,
-        [TaskPending, id],
-      )
-    }
-    return { task: await taskItemByID(app, id) }
-  }
-
-  // 循环事项:撤销最近一次完成记录(仅限当天),并把事项恢复到那一期。
-  const today = todayStr()
-  const res = await queryOne<{ has_latest: number; updated: number }>(
-    app,
-    `WITH latest AS (
-       SELECT id, occur_date, completed_at FROM task_occurrences
-       WHERE task_id = $1 ORDER BY completed_at DESC, occur_date DESC LIMIT 1
-     ), del AS (
-       DELETE FROM task_occurrences o USING latest
-       WHERE o.id = latest.id
-         AND (latest.completed_at AT TIME ZONE 'Asia/Shanghai')::date = $2::date
-       RETURNING o.id, latest.occur_date
-     ), upd AS (
-       UPDATE tasks t SET due_date = del.occur_date, status = $3::text,
-         completed_at = NULL, completed_by = NULL, updated_at = NOW()
-       FROM del WHERE t.id = $1
-       RETURNING t.id
-     )
-     SELECT (SELECT COUNT(*)::int FROM latest) AS has_latest, (SELECT COUNT(*)::int FROM upd) AS updated`,
-    [id, today, TaskPending],
-  )
-  if (!res || Number(res.has_latest) === 0) {
-    throw BadRequest('暂无可撤销的完成记录')
-  }
-  if (Number(res.updated) === 0) {
-    throw BadRequest('循环事项仅可在完成当天撤销')
-  }
-  return { task: await taskItemByID(app, id) }
 }
 
 export async function EndLoop(app: App, uid: string, id: string): Promise<TaskResp> {
@@ -533,7 +525,7 @@ export async function EndLoop(app: App, uid: string, id: string): Promise<TaskRe
   if (!task.is_recurring) {
     throw BadRequest('仅循环事项可结束循环')
   }
-  if (task.status === TaskPending) {
+  if (task.status === TaskPending || task.status === TaskDoing) {
     await queryRows(
       app,
       `UPDATE tasks SET status = $1, completed_at = NOW(), completed_by = $2, updated_at = NOW() WHERE id = $3`,

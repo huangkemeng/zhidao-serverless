@@ -1,4 +1,4 @@
-import { buildGoals, recurrenceOf, taskViewToItem, TaskDone, TaskPending } from './core'
+import { buildGoals, recurrenceOf, taskViewToItem, TaskDoing, TaskDone, TaskPending } from './core'
 import type { App } from './db'
 import { BadRequest } from './errors'
 import {
@@ -66,7 +66,7 @@ export async function Today(app: App, uid: string, scopeRaw: string): Promise<To
     }
     const dueDay = datePart(tr.due_date)
     if (tr.is_recurring) {
-      if (tr.status !== TaskPending) {
+      if (tr.status !== TaskPending && tr.status !== TaskDoing) {
         continue
       }
       if (dueDay < today) {
@@ -76,7 +76,7 @@ export async function Today(app: App, uid: string, scopeRaw: string): Promise<To
       }
       continue
     }
-    if (tr.status === TaskPending) {
+    if (tr.status === TaskPending || tr.status === TaskDoing) {
       if (dueDay < today) {
         overdue.push(occurrenceItem(tr, dueDay, false, true, null, '', ''))
       } else if (dueDay === today) {
@@ -184,7 +184,7 @@ export async function Calendar(
           ),
         )
       }
-      if (tr.status !== TaskPending) {
+      if (tr.status !== TaskPending && tr.status !== TaskDoing) {
         continue
       }
       const dueDay = datePart(tr.due_date)
@@ -210,7 +210,7 @@ export async function Calendar(
     const dueDay = datePart(tr.due_date)
     if (dueDay >= start && dueDay <= end) {
       const completed = tr.status === TaskDone
-      const overdue = tr.status === TaskPending && dueDay < today
+      const overdue = (tr.status === TaskPending || tr.status === TaskDoing) && dueDay < today
       let completedAt: Date | null = null
       if (completed) {
         completedAt = toDate(tr.completed_at)

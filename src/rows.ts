@@ -263,7 +263,7 @@ export function listPendingTaskViewsAssignedTo(app: App, uid: string): Promise<T
   return queryRows<TaskViewRow>(
     app,
     `${taskViewSelect}
-		WHERE t.assignee_id = $1 AND t.status = 'pending' AND t.goal_id IS NOT NULL
+		WHERE t.assignee_id = $1 AND t.status IN ('pending', 'doing') AND t.goal_id IS NOT NULL
 		ORDER BY t.due_date ASC, t.created_at ASC`,
     [uid],
   )

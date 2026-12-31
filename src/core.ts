@@ -31,9 +31,10 @@ export function quadrantOf(important: boolean, urgent: boolean): string {
 export const StatusActive = 'active'
 export const StatusCompleted = 'completed'
 
-export const TaskPending = 'pending'
-export const TaskDone = 'done'
-export const TaskEnded = 'ended'
+export const TaskPending = 'pending' // 待跟进
+export const TaskDoing = 'doing' // 跟进中
+export const TaskDone = 'done' // 已完成
+export const TaskEnded = 'ended' // 循环已结束
 
 export const FreqDaily = 'daily'
 export const FreqWeekly = 'weekly'
@@ -94,7 +95,8 @@ export function taskViewToItem(row: TaskViewRow): TaskItem {
   const completedAtDate = toDate(row.completed_at)
   const completedAt = completedAtDate ? formatTime(completedAtDate) : ''
   const completed = row.status === TaskDone || (row.is_recurring && row.status === TaskEnded)
-  const overdue = row.status === TaskPending && datePart(row.due_date) < today
+  const open = row.status === TaskPending || row.status === TaskDoing
+  const overdue = open && datePart(row.due_date) < today
   return {
     id: row.id,
     key: `${row.id}:${datePart(row.due_date)}`,

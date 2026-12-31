@@ -27,7 +27,7 @@ import {
   CreateTask,
   DeleteTask,
   EndLoop,
-  UncompleteTask,
+  StartTask,
   UpdateTask,
   type RecurrenceInput,
 } from './tasks'
@@ -388,14 +388,14 @@ app.put('/api/tasks/:id', async (c) => {
   )
 })
 
+app.post('/api/tasks/:id/start', async (c) => {
+  const { app: appCtx, uid } = authCtx(c)
+  return c.json(await StartTask(appCtx, uid, c.req.param('id')))
+})
+
 app.post('/api/tasks/:id/complete', async (c) => {
   const { app: appCtx, uid } = authCtx(c)
   return c.json(await CompleteTask(appCtx, uid, c.req.param('id')))
-})
-
-app.post('/api/tasks/:id/uncomplete', async (c) => {
-  const { app: appCtx, uid } = authCtx(c)
-  return c.json(await UncompleteTask(appCtx, uid, c.req.param('id')))
 })
 
 app.post('/api/tasks/:id/end-loop', async (c) => {

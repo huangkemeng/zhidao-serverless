@@ -168,7 +168,11 @@ export const openapiSpec = {
             description: '由 important/urgent 推导的四象限,只读',
           },
           recurrence: { $ref: '#/components/schemas/Recurrence' },
-          status: { type: 'string', enum: ['pending', 'done', 'ended'] },
+          status: {
+            type: 'string',
+            enum: ['pending', 'doing', 'done', 'ended'],
+            description: 'pending 待跟进 / doing 跟进中 / done 已完成 / ended 循环已结束',
+          },
           completed: { type: 'boolean' },
           overdue: { type: 'boolean' },
           completedAt: { type: 'string' },
@@ -638,21 +642,22 @@ export const openapiSpec = {
         responses: { '200': ok('OkResp'), ...commonErrors() },
       },
     },
-    '/api/tasks/{id}/complete': {
+    '/api/tasks/{id}/start': {
       post: {
         tags: ['事项'],
-        summary: '完成事项',
-        description: '非循环事项标记为 done;循环事项记录当期完成并推进到下一期。',
+        summary: '开始跟进',
+        description: '待跟进(pending)→跟进中(doing);已完成或已结束的事项不可修改状态。',
         security: bearer,
         parameters: [pathId('事项 ID')],
         responses: { '200': ok('TaskResp'), ...commonErrors() },
       },
     },
-    '/api/tasks/{id}/uncomplete': {
+    '/api/tasks/{id}/complete': {
       post: {
         tags: ['事项'],
-        summary: '撤销完成',
-        description: '非循环事项恢复为 pending;循环事项仅可撤销完成当天的完成记录并回退当期。',
+        summary: '完成事项',
+        description:
+          '仅跟进中(doing)可完成,不能从待跟进直接完成;非循环事项标记为 done,循环事项记录当期完成并推进到下一期(新一期回到 pending)。',
         security: bearer,
         parameters: [pathId('事项 ID')],
         responses: { '200': ok('TaskResp'), ...commonErrors() },

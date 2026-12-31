@@ -43,6 +43,9 @@ type AppEnv = {
 
 const app = new Hono<AppEnv>()
 
+// 接口处理超时时间：3 分钟。
+const REQUEST_TIMEOUT_MS = 3 * 60 * 1000
+
 // ---- Swagger 文档(无需鉴权) ----
 
 app.get('/swagger', (c) => c.html(swaggerHtml))
@@ -59,6 +62,22 @@ app.use(
     maxAge: 86400,
   }),
 )
+
+// 接口超时控制:超过 3 分钟返回 504。
+app.use('/api/*', async (_c, next) => {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new AppError(504, 'timeout', '请求超时，请重试')),
+      REQUEST_TIMEOUT_MS,
+    )
+  })
+  try {
+    await Promise.race([next(), timeout])
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
+})
 
 // 初始化配置/数据库连接,并确保表结构已迁移(每个 isolate 只执行一次)。
 app.use('/api/*', async (c, next) => {

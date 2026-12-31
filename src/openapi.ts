@@ -43,10 +43,10 @@ const reqBody = (schema: string, required = true) => ({
 export const openapiSpec = {
   openapi: '3.0.3',
   info: {
-    title: '知导 API',
+    title: '知到 API',
     version: '1.0.0',
     description:
-      '知导(zhidao)无服务器后端接口文档。除登录/注册外,所有接口均需在请求头携带 `Authorization: Bearer <token>`。\n\n' +
+      '知到(zhidao)无服务器后端接口文档。除登录/注册外,所有接口均需在请求头携带 `Authorization: Bearer <token>`。\n\n' +
       '时间格式:`YYYY-MM-DD` 或 `YYYY-MM-DD HH:MM` / `YYYY-MM-DDTHH:MM`;响应中的时间字段为 RFC3339 `+08:00` 格式。',
   },
   tags: [
@@ -725,7 +725,7 @@ export const swaggerHtml = `<!doctype html>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>知导 API - Swagger UI</title>
+  <title>知到 API - Swagger UI</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css" />
   <style>
     body { margin: 0; background: #fafafa; }

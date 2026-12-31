@@ -1,10 +1,6 @@
 # zhidao-serverless
 
-知导（zhidao）的后端 API，部署在 Cloudflare Workers 上。接口从 Go 版 [zhidao-web](../zhidao-web) 迁移而来，路由、请求体、响应结构和错误提示保持一致，数据库使用 Neon PostgreSQL。
-
-线上地址：<https://zhidao-serverless.huangkemeng.workers.dev>
-
-接口文档：<https://zhidao-serverless.huangkemeng.workers.dev/swagger>
+知到（zhidao）的后端 API，部署在 Cloudflare Workers 上。接口从 Go 版 [zhidao-web](../zhidao-web) 迁移而来，路由、请求体、响应结构和错误提示保持一致，数据库使用 Neon PostgreSQL。
 
 ## 功能
 

@@ -21,6 +21,7 @@ import {
   UpdateStage,
 } from './goals'
 import { AddMember, RemoveMember } from './members'
+import { openapiSpec, swaggerHtml } from './openapi'
 import {
   CompleteTask,
   CreateTask,
@@ -41,6 +42,12 @@ type AppEnv = {
 }
 
 const app = new Hono<AppEnv>()
+
+// ---- Swagger 文档(无需鉴权) ----
+
+app.get('/swagger', (c) => c.html(swaggerHtml))
+app.get('/swagger/', (c) => c.html(swaggerHtml))
+app.get('/swagger/openapi.json', (c) => c.json(openapiSpec))
 
 // CORS:前端与 Worker 不同源,需放在鉴权与数据库初始化之前,预检 OPTIONS 直接返回。
 app.use(

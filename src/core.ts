@@ -1,0 +1,266 @@
+import type { App } from './db'
+import { NotFound } from './errors'
+import {
+  getGoalRow,
+  getStageRow,
+  getTaskRaw,
+  goalMemberRole,
+  listGoalMemberRows,
+  listGoalRowsForUser,
+  listStageRowsForGoal,
+  listTaskViewsForGoal,
+  type GoalRow,
+  type StageRow,
+  type TaskRow,
+  type TaskViewRow,
+  type UserLiteRow,
+  type UserRow,
+} from './rows'
+import { formatTime, todayStr, toDate } from './time'
+import type { Goal, Progress, Recurrence, Stage, TaskItem, User } from './types'
+import { datePart } from './validate'
+
+export const QuadrantImportantUrgent = 'q1' // 重要且紧急
+export const QuadrantImportantNotUrgent = 'q2' // 重要不紧急
+export const QuadrantUrgentNotImportant = 'q3' // 紧急不重要
+export const QuadrantNotImportantNotUrgent = 'q4' // 不重要不紧急
+
+export const StatusActive = 'active'
+export const StatusCompleted = 'completed'
+
+export const TaskPending = 'pending'
+export const TaskDone = 'done'
+export const TaskEnded = 'ended'
+
+export const FreqDaily = 'daily'
+export const FreqWeekly = 'weekly'
+export const FreqMonthly = 'monthly'
+
+export function toTypesUser(u: UserRow | UserLiteRow): User {
+  return {
+    id: u.id,
+    nickname: u.nickname,
+    email: u.email,
+    createdAt: formatTime(toDate(u.created_at) ?? new Date(0)),
+  }
+}
+
+export function parseWeekdays(s: string): number[] {
+  const out: number[] = []
+  if (s.trim() === '') return out
+  for (const raw of s.split(',')) {
+    const p = raw.trim()
+    if (p === '') continue
+    if (/^[+-]?\d+$/.test(p)) {
+      out.push(Number(p))
+    }
+  }
+  out.sort((a, b) => a - b)
+  return out
+}
+
+export function joinWeekdays(days: number[]): string {
+  if (days.length === 0) return ''
+  const seen = new Set<number>()
+  const clean: number[] = []
+  for (const d of days) {
+    if (d >= 1 && d <= 7 && !seen.has(d)) {
+      seen.add(d)
+      clean.push(d)
+    }
+  }
+  clean.sort((a, b) => a - b)
+  return clean.join(',')
+}
+
+export function recurrenceOf(freq: string, weekdays: string, day: number, endDate: string): Recurrence {
+  return {
+    freq,
+    weekdays: parseWeekdays(weekdays),
+    day,
+    endDate,
+  }
+}
+
+export function taskViewToItem(row: TaskViewRow): TaskItem {
+  const today = todayStr()
+  let rec = recurrenceOf(row.rec_freq, row.rec_weekdays, row.rec_day, row.rec_end_date)
+  if (!row.is_recurring) {
+    rec = { freq: '', weekdays: [], day: 0, endDate: '' }
+  }
+  const completedAtDate = toDate(row.completed_at)
+  const completedAt = completedAtDate ? formatTime(completedAtDate) : ''
+  const completed = row.status === TaskDone || (row.is_recurring && row.status === TaskEnded)
+  const overdue = row.status === TaskPending && datePart(row.due_date) < today
+  return {
+    id: row.id,
+    key: `${row.id}:${datePart(row.due_date)}`,
+    goalId: row.goal_id,
+    goalTitle: row.goal_title,
+    stageId: row.stage_id,
+    stageTitle: row.stage_title,
+    title: row.title,
+    description: row.description,
+    assigneeId: row.assignee_id,
+    assigneeName: row.assignee_name,
+    startDate: row.start_date,
+    dueDate: row.due_date,
+    isRecurring: row.is_recurring,
+    recurrence: rec,
+    status: row.status,
+    completed,
+    overdue,
+    completedAt,
+    completedBy: row.completed_by,
+    completedByName: row.completed_by_name,
+    occurDate: row.due_date,
+    createdAt: formatTime(toDate(row.created_at) ?? new Date(0)),
+  }
+}
+
+export async function buildGoal(app: App, g: GoalRow): Promise<Goal> {
+  const stageRows = await listStageRowsForGoal(app, g.id)
+  const memberRows = await listGoalMemberRows(app, g.id)
+  const taskRows = await listTaskViewsForGoal(app, g.id)
+
+  const tasks: TaskItem[] = []
+  const stageDone = new Map<string, number>()
+  const stageTotal = new Map<string, number>()
+  let goalDone = 0
+  for (const tr of taskRows) {
+    tasks.push(taskViewToItem(tr))
+    const done = tr.status === TaskDone || (tr.is_recurring && tr.status === TaskEnded)
+    if (done) goalDone++
+    if (tr.stage_id !== '') {
+      stageTotal.set(tr.stage_id, (stageTotal.get(tr.stage_id) ?? 0) + 1)
+      if (done) stageDone.set(tr.stage_id, (stageDone.get(tr.stage_id) ?? 0) + 1)
+    }
+  }
+
+  const stages: Stage[] = stageRows.map((sr) => {
+    const completedAtDate = toDate(sr.completed_at)
+    return {
+      id: sr.id,
+      goalId: sr.goal_id,
+      title: sr.title,
+      description: sr.description,
+      quadrant: sr.quadrant,
+      startDate: sr.start_date,
+      dueDate: sr.due_date,
+      status: sr.status,
+      createdAt: formatTime(toDate(sr.created_at) ?? new Date(0)),
+      completedAt: completedAtDate ? formatTime(completedAtDate) : '',
+      progress: {
+        done: stageDone.get(sr.id) ?? 0,
+        total: stageTotal.get(sr.id) ?? 0,
+      },
+      taskCount: stageTotal.get(sr.id) ?? 0,
+    }
+  })
+
+  const members: User[] = memberRows.map(toTypesUser)
+
+  const completedAtDate = toDate(g.completed_at)
+  const progress: Progress = { done: goalDone, total: tasks.length }
+  return {
+    id: g.id,
+    title: g.title,
+    description: g.description,
+    quadrant: g.quadrant,
+    dueDate: g.due_date,
+    status: g.status,
+    creatorId: g.creator_id,
+    createdAt: formatTime(toDate(g.created_at) ?? new Date(0)),
+    completedAt: completedAtDate ? formatTime(completedAtDate) : '',
+    shared: members.length >= 2,
+    members,
+    stages,
+    progress,
+    taskCount: tasks.length,
+    tasks,
+  }
+}
+
+export async function buildGoals(app: App, uid: string, onlyGoalID: string): Promise<Goal[]> {
+  let rows: GoalRow[]
+  if (onlyGoalID !== '') {
+    const g = await getGoalRow(app, onlyGoalID)
+    if (!g) {
+      throw NotFound('该目标不存在或你无权访问')
+    }
+    const role = await goalMemberRole(app, onlyGoalID, uid)
+    if (role === null) {
+      throw NotFound('该目标不存在或你无权访问')
+    }
+    rows = [g]
+  } else {
+    rows = await listGoalRowsForUser(app, uid)
+  }
+  const goals: Goal[] = []
+  for (const g of rows) {
+    goals.push(await buildGoal(app, g))
+  }
+  return goals
+}
+
+export interface GoalAccess {
+  goal: GoalRow
+  role: string
+}
+
+export async function requireGoalAccess(app: App, uid: string, goalID: string): Promise<GoalAccess> {
+  const g = await getGoalRow(app, goalID)
+  if (!g) {
+    throw NotFound('该目标不存在或你无权访问')
+  }
+  const role = await goalMemberRole(app, goalID, uid)
+  if (role === null) {
+    throw NotFound('该目标不存在或你无权访问')
+  }
+  return { goal: g, role }
+}
+
+export async function requireStageAccess(
+  app: App,
+  uid: string,
+  stageID: string,
+): Promise<{ stage: StageRow; goal: GoalRow }> {
+  const s = await getStageRow(app, stageID)
+  if (!s) {
+    throw NotFound('该阶段不存在或你无权访问')
+  }
+  try {
+    const { goal } = await requireGoalAccess(app, uid, s.goal_id)
+    return { stage: s, goal }
+  } catch {
+    throw NotFound('该阶段不存在或你无权访问')
+  }
+}
+
+export async function requireTaskAccess(
+  app: App,
+  uid: string,
+  taskID: string,
+): Promise<{ task: TaskRow; goal: GoalRow | null }> {
+  const t = await getTaskRaw(app, taskID)
+  if (!t) {
+    throw NotFound('该事项不存在或你无权访问')
+  }
+  // 独立事项(未关联目标)仅负责人可见可操作。
+  if (t.goal_id === '') {
+    if (t.assignee_id !== uid) {
+      throw NotFound('该事项不存在或你无权访问')
+    }
+    return { task: t, goal: null }
+  }
+  try {
+    const { goal } = await requireGoalAccess(app, uid, t.goal_id)
+    return { task: t, goal }
+  } catch {
+    throw NotFound('该事项不存在或你无权访问')
+  }
+}
+
+export function nullableID(id: string): string | null {
+  return id === '' ? null : id
+}

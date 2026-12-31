@@ -1,0 +1,121 @@
+export interface User {
+  id: string
+  nickname: string
+  email: string
+  createdAt: string
+}
+
+export interface Progress {
+  done: number
+  total: number
+}
+
+export interface Recurrence {
+  freq: string
+  weekdays: number[]
+  day: number
+  endDate: string
+}
+
+export interface Stage {
+  id: string
+  goalId: string
+  title: string
+  description: string
+  quadrant: string
+  startDate: string
+  dueDate: string
+  status: string
+  createdAt: string
+  completedAt: string
+  progress: Progress
+  taskCount: number
+}
+
+export interface TaskItem {
+  id: string
+  key: string
+  goalId: string
+  goalTitle: string
+  stageId: string
+  stageTitle: string
+  title: string
+  description: string
+  assigneeId: string
+  assigneeName: string
+  startDate: string
+  dueDate: string
+  isRecurring: boolean
+  recurrence: Recurrence
+  status: string
+  completed: boolean
+  overdue: boolean
+  completedAt: string
+  completedBy: string
+  completedByName: string
+  occurDate: string
+  createdAt: string
+}
+
+export interface Goal {
+  id: string
+  title: string
+  description: string
+  quadrant: string
+  dueDate: string
+  status: string
+  creatorId: string
+  createdAt: string
+  completedAt: string
+  shared: boolean
+  members: User[]
+  stages: Stage[]
+  progress: Progress
+  taskCount: number
+  tasks: TaskItem[]
+}
+
+export interface AuthResp {
+  token: string
+  user: User
+}
+
+export interface UserResp {
+  user: User
+}
+
+export interface GoalListResp {
+  goals: Goal[]
+}
+
+export interface GoalResp {
+  goal: Goal
+}
+
+export interface StageResp {
+  stage: Stage
+}
+
+export interface TaskResp {
+  task: TaskItem
+}
+
+export interface OkResp {
+  message: string
+}
+
+export interface TodayResp {
+  date: string
+  overdue: TaskItem[]
+  today: TaskItem[]
+  completed: TaskItem[]
+}
+
+export interface CalendarResp {
+  items: TaskItem[]
+}
+
+export interface TeamResp {
+  assigned: TaskItem[]
+  sharedGoals: Goal[]
+}

@@ -52,12 +52,6 @@ export function validatePassword(pw: string): void {
   }
 }
 
-export function validateQuadrant(q: string): void {
-  if (!['q1', 'q2', 'q3', 'q4'].includes(q)) {
-    throw BadRequest('请选择四象限')
-  }
-}
-
 export function validateDateField(s: string): void {
   if (!datePattern.test(s) || !parseDate(s)) {
     throw BadRequest('日期格式应为 YYYY-MM-DD')

@@ -141,6 +141,14 @@ function bool(body: Record<string, unknown>, key: string): boolean {
   return v
 }
 
+// 可缺省的布尔参数：未传时取 fallback。
+function boolOr(body: Record<string, unknown>, key: string, fallback: boolean): boolean {
+  const v = body[key]
+  if (v === undefined || v === null) return fallback
+  if (typeof v !== 'boolean') throw BadRequest('请求参数格式不正确')
+  return v
+}
+
 function recurrenceInput(body: Record<string, unknown>, key: string): RecurrenceInput | null {
   const v = body[key]
   if (v === undefined || v === null) return null
@@ -235,7 +243,6 @@ app.post('/api/goals', async (c) => {
     await CreateGoal(appCtx, uid, {
       title: str(b, 'title'),
       description: str(b, 'description'),
-      quadrant: str(b, 'quadrant'),
       dueDate: str(b, 'dueDate'),
     }),
   )
@@ -254,7 +261,6 @@ app.put('/api/goals/:id', async (c) => {
       id: c.req.param('id'),
       title: str(b, 'title'),
       description: str(b, 'description'),
-      quadrant: str(b, 'quadrant'),
       dueDate: str(b, 'dueDate'),
     }),
   )
@@ -304,7 +310,6 @@ app.post('/api/goals/:id/stages', async (c) => {
       goalId: c.req.param('id'),
       title: str(b, 'title'),
       description: str(b, 'description'),
-      quadrant: str(b, 'quadrant'),
       startDate: str(b, 'startDate'),
       dueDate: str(b, 'dueDate'),
     }),
@@ -319,7 +324,6 @@ app.put('/api/stages/:id', async (c) => {
       id: c.req.param('id'),
       title: str(b, 'title'),
       description: str(b, 'description'),
-      quadrant: str(b, 'quadrant'),
       startDate: str(b, 'startDate'),
       dueDate: str(b, 'dueDate'),
     }),
@@ -356,6 +360,8 @@ app.post('/api/tasks', async (c) => {
       startDate: str(b, 'startDate'),
       dueDate: str(b, 'dueDate'),
       isRecurring: bool(b, 'isRecurring'),
+      important: boolOr(b, 'important', true),
+      urgent: boolOr(b, 'urgent', false),
       recurrence: recurrenceInput(b, 'recurrence'),
     }),
   )
@@ -375,6 +381,8 @@ app.put('/api/tasks/:id', async (c) => {
       startDate: str(b, 'startDate'),
       dueDate: str(b, 'dueDate'),
       isRecurring: bool(b, 'isRecurring'),
+      important: boolOr(b, 'important', true),
+      urgent: boolOr(b, 'urgent', false),
       recurrence: recurrenceInput(b, 'recurrence'),
     }),
   )

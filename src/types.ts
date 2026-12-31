@@ -22,7 +22,6 @@ export interface Stage {
   goalId: string
   title: string
   description: string
-  quadrant: string
   startDate: string
   dueDate: string
   status: string
@@ -47,6 +46,9 @@ export interface TaskItem {
   dueDate: string
   isRecurring: boolean
   recurrence: Recurrence
+  important: boolean
+  urgent: boolean
+  quadrant: string
   status: string
   completed: boolean
   overdue: boolean
@@ -61,7 +63,6 @@ export interface Goal {
   id: string
   title: string
   description: string
-  quadrant: string
   dueDate: string
   status: string
   creatorId: string

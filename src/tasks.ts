@@ -248,6 +248,8 @@ export interface CreateTaskReq {
   startDate: string
   dueDate: string
   isRecurring: boolean
+  important: boolean
+  urgent: boolean
   recurrence: RecurrenceInput | null
 }
 
@@ -290,8 +292,8 @@ export async function CreateTask(app: App, uid: string, req: CreateTaskReq): Pro
   const weekdays = joinWeekdays(rec.weekdays)
   await queryRows(
     app,
-    `INSERT INTO tasks (id, goal_id, stage_id, title, description, assignee_id, start_date, due_date, is_recurring, rec_freq, rec_weekdays, rec_day, rec_end_date, status)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+    `INSERT INTO tasks (id, goal_id, stage_id, title, description, assignee_id, start_date, due_date, is_recurring, rec_freq, rec_weekdays, rec_day, rec_end_date, is_important, is_urgent, status)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
     [
       id,
       nullableID(assoc.goalID),
@@ -306,6 +308,8 @@ export async function CreateTask(app: App, uid: string, req: CreateTaskReq): Pro
       weekdays,
       rec.day,
       rec.endDate,
+      req.important,
+      req.urgent,
       TaskPending,
     ],
   )
@@ -372,8 +376,8 @@ export async function UpdateTask(app: App, uid: string, req: UpdateTaskReq): Pro
     await queryRows(
       app,
       `UPDATE tasks SET goal_id = $1, stage_id = $2, title = $3, description = $4, assignee_id = $5, start_date = $6, due_date = $7,
-			 is_recurring = $8, rec_freq = $9, rec_weekdays = $10, rec_day = $11, rec_end_date = $12, updated_at = NOW()
-			 WHERE id = $13`,
+			 is_recurring = $8, rec_freq = $9, rec_weekdays = $10, rec_day = $11, rec_end_date = $12, is_important = $13, is_urgent = $14, updated_at = NOW()
+			 WHERE id = $15`,
       [
         nullableID(assoc.goalID),
         nullableID(assoc.stageID),
@@ -387,6 +391,8 @@ export async function UpdateTask(app: App, uid: string, req: UpdateTaskReq): Pro
         weekdays,
         rec.day,
         rec.endDate,
+        req.important,
+        req.urgent,
         req.id,
       ],
     )
@@ -394,9 +400,9 @@ export async function UpdateTask(app: App, uid: string, req: UpdateTaskReq): Pro
     await queryRows(
       app,
       `UPDATE tasks SET goal_id = $1, stage_id = $2, title = $3, description = $4, assignee_id = $5, start_date = $6, due_date = $7,
-			 is_recurring = $8, rec_freq = $9, rec_weekdays = $10, rec_day = $11, rec_end_date = $12,
-			 status = $13, completed_at = NULL, completed_by = NULL, updated_at = NOW()
-			 WHERE id = $14`,
+			 is_recurring = $8, rec_freq = $9, rec_weekdays = $10, rec_day = $11, rec_end_date = $12, is_important = $13, is_urgent = $14,
+			 status = $15, completed_at = NULL, completed_by = NULL, updated_at = NOW()
+			 WHERE id = $16`,
       [
         nullableID(assoc.goalID),
         nullableID(assoc.stageID),
@@ -410,6 +416,8 @@ export async function UpdateTask(app: App, uid: string, req: UpdateTaskReq): Pro
         weekdays,
         rec.day,
         rec.endDate,
+        req.important,
+        req.urgent,
         status,
         req.id,
       ],

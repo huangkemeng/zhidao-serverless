@@ -20,10 +20,13 @@ import { formatTime, todayStr, toDate } from './time'
 import type { Goal, Progress, Recurrence, Stage, TaskItem, User } from './types'
 import { datePart } from './validate'
 
-export const QuadrantImportantUrgent = 'q1' // 重要且紧急
-export const QuadrantImportantNotUrgent = 'q2' // 重要不紧急
-export const QuadrantUrgentNotImportant = 'q3' // 紧急不重要
-export const QuadrantNotImportantNotUrgent = 'q4' // 不重要不紧急
+// 四象限只属于事项：由「重要」「紧急」两个勾选推导，不再单独存储象限值。
+export function quadrantOf(important: boolean, urgent: boolean): string {
+  if (important && urgent) return 'q1' // 重要且紧急
+  if (important) return 'q2' // 重要不紧急
+  if (urgent) return 'q3' // 紧急不重要
+  return 'q4' // 不重要不紧急
+}
 
 export const StatusActive = 'active'
 export const StatusCompleted = 'completed'
@@ -107,6 +110,9 @@ export function taskViewToItem(row: TaskViewRow): TaskItem {
     dueDate: row.due_date,
     isRecurring: row.is_recurring,
     recurrence: rec,
+    important: row.is_important,
+    urgent: row.is_urgent,
+    quadrant: quadrantOf(row.is_important, row.is_urgent),
     status: row.status,
     completed,
     overdue,
@@ -144,7 +150,6 @@ export async function buildGoal(app: App, g: GoalRow): Promise<Goal> {
       goalId: sr.goal_id,
       title: sr.title,
       description: sr.description,
-      quadrant: sr.quadrant,
       startDate: sr.start_date,
       dueDate: sr.due_date,
       status: sr.status,
@@ -166,7 +171,6 @@ export async function buildGoal(app: App, g: GoalRow): Promise<Goal> {
     id: g.id,
     title: g.title,
     description: g.description,
-    quadrant: g.quadrant,
     dueDate: g.due_date,
     status: g.status,
     creatorId: g.creator_id,

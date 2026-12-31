@@ -59,6 +59,8 @@ export interface TaskRow {
   rec_weekdays: string
   rec_day: number
   rec_end_date: string
+  is_important: boolean
+  is_urgent: boolean
   status: string
   completed_by: string
   completed_at: Timestamp | null
@@ -85,6 +87,8 @@ export interface TaskViewRow {
   rec_weekdays: string
   rec_day: number
   rec_end_date: string
+  is_important: boolean
+  is_urgent: boolean
   status: string
   completed_at: Timestamp | null
   completed_by: string
@@ -105,12 +109,12 @@ export const goalCols = `id, title, description, quadrant, due_date, status, cre
 
 export const stageCols = `id, goal_id, title, description, quadrant, start_date, due_date, status, created_at, updated_at, completed_at`
 
-export const taskCols = `id, COALESCE(goal_id, '') AS goal_id, COALESCE(stage_id, '') AS stage_id, title, description, assignee_id, start_date, due_date, is_recurring, rec_freq, rec_weekdays, rec_day, rec_end_date, status, COALESCE(completed_by, '') AS completed_by, completed_at, created_at, updated_at`
+export const taskCols = `id, COALESCE(goal_id, '') AS goal_id, COALESCE(stage_id, '') AS stage_id, title, description, assignee_id, start_date, due_date, is_recurring, rec_freq, rec_weekdays, rec_day, rec_end_date, is_important, is_urgent, status, COALESCE(completed_by, '') AS completed_by, completed_at, created_at, updated_at`
 
 export const taskViewSelect = `SELECT t.id, COALESCE(t.goal_id, '') AS goal_id, COALESCE(g.title, '') AS goal_title, COALESCE(g.status, '') AS goal_status,
 	COALESCE(t.stage_id, '') AS stage_id, COALESCE(s.title, '') AS stage_title, COALESCE(s.status, '') AS stage_status,
 	t.title, t.description, t.assignee_id, u.nickname AS assignee_name, t.start_date, t.due_date, t.is_recurring,
-	t.rec_freq, t.rec_weekdays, t.rec_day, t.rec_end_date, t.status, t.completed_at,
+	t.rec_freq, t.rec_weekdays, t.rec_day, t.rec_end_date, t.is_important, t.is_urgent, t.status, t.completed_at,
 	COALESCE(t.completed_by, '') AS completed_by, COALESCE(cu.nickname, '') AS completed_by_name, t.created_at
 	FROM tasks t
 	LEFT JOIN goals g ON g.id = t.goal_id

@@ -23,7 +23,6 @@ import {
   startAfterEnd,
   validateDateField,
   validateDescription,
-  validateQuadrant,
   validateTitle,
 } from './validate'
 
@@ -42,15 +41,12 @@ export async function GetGoal(app: App, uid: string, id: string): Promise<GoalRe
 export interface CreateGoalReq {
   title: string
   description: string
-  quadrant: string
   dueDate: string
 }
 
 export async function CreateGoal(app: App, uid: string, req: CreateGoalReq): Promise<GoalResp> {
   const title = validateTitle(req.title, 1, 50, '请输入 1-50 字的目标标题')
   validateDescription(req.description, 500, '描述不能超过 500 字')
-  const quadrant = req.quadrant === '' ? 'q2' : req.quadrant
-  validateQuadrant(quadrant)
   const dueDate = req.dueDate.trim()
   if (dueDate !== '') {
     validateDateField(dueDate)
@@ -62,16 +58,16 @@ export async function CreateGoal(app: App, uid: string, req: CreateGoalReq): Pro
   await queryRows(
     app,
     `WITH g AS (
-       INSERT INTO goals (id, title, description, quadrant, due_date, status, creator_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       INSERT INTO goals (id, title, description, due_date, status, creator_id)
+       VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING id
      ), m AS (
        INSERT INTO goal_members (goal_id, user_id, role)
-       SELECT id, $7, 'creator' FROM g
+       SELECT id, $6, 'creator' FROM g
        RETURNING goal_id
      )
      SELECT id FROM g`,
-    [id, title, req.description, quadrant, dueDate, StatusActive, uid],
+    [id, title, req.description, dueDate, StatusActive, uid],
   )
   return GetGoal(app, uid, id)
 }
@@ -84,7 +80,6 @@ export async function UpdateGoal(app: App, uid: string, req: UpdateGoalReq): Pro
   const { goal: old } = await requireGoalAccess(app, uid, req.id)
   const title = validateTitle(req.title, 1, 50, '请输入 1-50 字的目标标题')
   validateDescription(req.description, 500, '描述不能超过 500 字')
-  validateQuadrant(req.quadrant)
   const dueDate = req.dueDate.trim()
   if (dueDate !== '') {
     validateDateField(dueDate)
@@ -107,8 +102,8 @@ export async function UpdateGoal(app: App, uid: string, req: UpdateGoalReq): Pro
   }
   await queryRows(
     app,
-    `UPDATE goals SET title = $1, description = $2, quadrant = $3, due_date = $4, updated_at = NOW() WHERE id = $5`,
-    [title, req.description, req.quadrant, dueDate, req.id],
+    `UPDATE goals SET title = $1, description = $2, due_date = $3, updated_at = NOW() WHERE id = $4`,
+    [title, req.description, dueDate, req.id],
   )
   return GetGoal(app, uid, req.id)
 }
@@ -163,7 +158,6 @@ async function stageItem(app: App, s: StageRow): Promise<Stage> {
     goalId: s.goal_id,
     title: s.title,
     description: s.description,
-    quadrant: s.quadrant,
     startDate: s.start_date,
     dueDate: s.due_date,
     status: s.status,
@@ -178,7 +172,6 @@ export interface CreateStageReq {
   goalId: string
   title: string
   description: string
-  quadrant: string
   startDate: string
   dueDate: string
 }
@@ -190,8 +183,6 @@ export async function CreateStage(app: App, uid: string, req: CreateStageReq): P
   }
   const title = validateTitle(req.title, 1, 40, '请输入 1-40 字的阶段标题')
   validateDescription(req.description, 300, '描述不能超过 300 字')
-  const quadrant = req.quadrant === '' ? g.quadrant : req.quadrant
-  validateQuadrant(quadrant)
   const startDate = normalizeDateTimeField(req.startDate)
   const dueDate = normalizeDateTimeField(req.dueDate)
   if (dueDate !== '') {
@@ -213,8 +204,8 @@ export async function CreateStage(app: App, uid: string, req: CreateStageReq): P
   const id = crypto.randomUUID()
   await queryRows(
     app,
-    `INSERT INTO stages (id, goal_id, title, description, quadrant, start_date, due_date, status) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-    [id, req.goalId, title, req.description, quadrant, startDate, dueDate, StatusActive],
+    `INSERT INTO stages (id, goal_id, title, description, start_date, due_date, status) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [id, req.goalId, title, req.description, startDate, dueDate, StatusActive],
   )
   const s = await getStageRow(app, id)
   if (!s) {
@@ -227,7 +218,6 @@ export interface UpdateStageReq {
   id: string
   title: string
   description: string
-  quadrant: string
   startDate: string
   dueDate: string
 }
@@ -236,7 +226,6 @@ export async function UpdateStage(app: App, uid: string, req: UpdateStageReq): P
   const { stage: old, goal: g } = await requireStageAccess(app, uid, req.id)
   const title = validateTitle(req.title, 1, 40, '请输入 1-40 字的阶段标题')
   validateDescription(req.description, 300, '描述不能超过 300 字')
-  validateQuadrant(req.quadrant)
   const startDate = normalizeDateTimeField(req.startDate)
   const dueDate = normalizeDateTimeField(req.dueDate)
   if (dueDate !== '') {
@@ -257,8 +246,8 @@ export async function UpdateStage(app: App, uid: string, req: UpdateStageReq): P
   }
   await queryRows(
     app,
-    `UPDATE stages SET title = $1, description = $2, quadrant = $3, start_date = $4, due_date = $5, updated_at = NOW() WHERE id = $6`,
-    [title, req.description, req.quadrant, startDate, dueDate, req.id],
+    `UPDATE stages SET title = $1, description = $2, start_date = $3, due_date = $4, updated_at = NOW() WHERE id = $5`,
+    [title, req.description, startDate, dueDate, req.id],
   )
   const s = await getStageRow(app, req.id)
   if (!s) {

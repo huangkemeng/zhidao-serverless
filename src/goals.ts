@@ -1,10 +1,4 @@
-import {
-  buildGoals,
-  requireGoalAccess,
-  requireStageAccess,
-  StatusActive,
-  StatusCompleted,
-} from './core'
+import { buildGoals, requireGoalAccess, requireStageAccess, StatusActive, StatusCompleted } from './core'
 import type { App } from './db'
 import { queryRows } from './db'
 import { BadRequest, Forbidden } from './errors'
@@ -13,6 +7,7 @@ import {
   latestStageDue,
   latestStageStart,
   listTaskViewsForGoal,
+  syncGoalStatus,
   type StageRow,
 } from './rows'
 import { formatTime, todayStr, toDate } from './time'
@@ -108,27 +103,7 @@ export async function UpdateGoal(app: App, uid: string, req: UpdateGoalReq): Pro
   return GetGoal(app, uid, req.id)
 }
 
-export async function CompleteGoal(app: App, uid: string, id: string): Promise<GoalResp> {
-  const { goal: g } = await requireGoalAccess(app, uid, id)
-  if (g.status !== StatusCompleted) {
-    await queryRows(
-      app,
-      `UPDATE goals SET status = $1, completed_at = NOW(), updated_at = NOW() WHERE id = $2`,
-      [StatusCompleted, id],
-    )
-  }
-  return GetGoal(app, uid, id)
-}
-
-export async function ReopenGoal(app: App, uid: string, id: string): Promise<GoalResp> {
-  await requireGoalAccess(app, uid, id)
-  await queryRows(
-    app,
-    `UPDATE goals SET status = $1, completed_at = NULL, updated_at = NOW() WHERE id = $2`,
-    [StatusActive, id],
-  )
-  return GetGoal(app, uid, id)
-}
+// 目标与阶段的状态由事项自动决定，不再提供手动完成/重开接口。
 
 export async function DeleteGoal(app: App, uid: string, id: string): Promise<OkResp> {
   const { role } = await requireGoalAccess(app, uid, id)
@@ -141,6 +116,7 @@ export async function DeleteGoal(app: App, uid: string, id: string): Promise<OkR
 
 // ---- 阶段 ----
 
+// 阶段状态由阶段内事项决定：事项全部完成才算完成，空阶段仍未完成。
 async function stageItem(app: App, s: StageRow): Promise<Stage> {
   const taskRows = await listTaskViewsForGoal(app, s.goal_id)
   let done = 0
@@ -152,6 +128,7 @@ async function stageItem(app: App, s: StageRow): Promise<Stage> {
       done++
     }
   }
+  const completed = total > 0 && done === total
   const completedAtDate = toDate(s.completed_at)
   return {
     id: s.id,
@@ -160,9 +137,9 @@ async function stageItem(app: App, s: StageRow): Promise<Stage> {
     description: s.description,
     startDate: s.start_date,
     dueDate: s.due_date,
-    status: s.status,
+    status: completed ? StatusCompleted : StatusActive,
     createdAt: formatTime(toDate(s.created_at) ?? new Date(0)),
-    completedAt: completedAtDate ? formatTime(completedAtDate) : '',
+    completedAt: completed && completedAtDate ? formatTime(completedAtDate) : '',
     progress: { done, total },
     taskCount: total,
   }
@@ -178,9 +155,6 @@ export interface CreateStageReq {
 
 export async function CreateStage(app: App, uid: string, req: CreateStageReq): Promise<StageResp> {
   const { goal: g } = await requireGoalAccess(app, uid, req.goalId)
-  if (g.status === StatusCompleted) {
-    throw BadRequest('目标已完成，恢复进行中后才能新增阶段')
-  }
   const title = validateTitle(req.title, 1, 40, '请输入 1-40 字的阶段标题')
   validateDescription(req.description, 300, '描述不能超过 300 字')
   const startDate = normalizeDateTimeField(req.startDate)
@@ -211,6 +185,8 @@ export async function CreateStage(app: App, uid: string, req: CreateStageReq): P
   if (!s) {
     throw new Error('阶段创建失败')
   }
+  // 新增空阶段不计入目标完成，但目标总数变了，重算一次保持状态一致。
+  await syncGoalStatus(app, req.goalId)
   return { stage: await stageItem(app, s) }
 }
 
@@ -256,39 +232,10 @@ export async function UpdateStage(app: App, uid: string, req: UpdateStageReq): P
   return { stage: await stageItem(app, s) }
 }
 
-export async function CompleteStage(app: App, uid: string, id: string): Promise<StageResp> {
-  const { stage: s } = await requireStageAccess(app, uid, id)
-  if (s.status !== StatusCompleted) {
-    await queryRows(
-      app,
-      `UPDATE stages SET status = $1, completed_at = NOW(), updated_at = NOW() WHERE id = $2`,
-      [StatusCompleted, id],
-    )
-  }
-  const updated = await getStageRow(app, id)
-  if (!updated) {
-    throw new Error('阶段不存在')
-  }
-  return { stage: await stageItem(app, updated) }
-}
-
-export async function ReopenStage(app: App, uid: string, id: string): Promise<StageResp> {
-  await requireStageAccess(app, uid, id)
-  await queryRows(
-    app,
-    `UPDATE stages SET status = $1, completed_at = NULL, updated_at = NOW() WHERE id = $2`,
-    [StatusActive, id],
-  )
-  const updated = await getStageRow(app, id)
-  if (!updated) {
-    throw new Error('阶段不存在')
-  }
-  return { stage: await stageItem(app, updated) }
-}
-
 export async function DeleteStage(app: App, uid: string, id: string): Promise<OkResp> {
-  await requireStageAccess(app, uid, id)
+  const { stage } = await requireStageAccess(app, uid, id)
   // tasks.stage_id 为 ON DELETE SET NULL，事项自动改挂到所属目标（未分阶段）
   await queryRows(app, `DELETE FROM stages WHERE id = $1`, [id])
+  await syncGoalStatus(app, stage.goal_id)
   return { message: '已删除' }
 }

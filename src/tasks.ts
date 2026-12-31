@@ -9,7 +9,6 @@ import {
   requireGoalAccess,
   requireStageAccess,
   requireTaskAccess,
-  StatusCompleted,
   taskViewToItem,
   TaskDoing,
   TaskDone,
@@ -23,6 +22,7 @@ import {
   getTaskRaw,
   getTaskView,
   goalMemberRole,
+  syncGoalStatus,
   type GoalRow,
   type StageRow,
   type TaskRow,
@@ -261,12 +261,6 @@ export async function CreateTask(app: App, uid: string, req: CreateTaskReq): Pro
   validateDescription(req.description, 300, '描述不能超过 300 字')
 
   const assoc = await resolveTaskAssociation(app, uid, req.goalId, req.stageId)
-  if (assoc.goal && assoc.goal.status === StatusCompleted) {
-    throw BadRequest('目标已完成，恢复进行中后才能新增事项')
-  }
-  if (assoc.stage && assoc.stage.status === StatusCompleted) {
-    throw BadRequest('阶段已完成，恢复进行中后才能新增事项')
-  }
 
   const assignee = await normalizeAssignee(app, uid, assoc.goalID, req.assigneeId)
   const startDate = normalizeDateTimeField(req.startDate)
@@ -314,6 +308,7 @@ export async function CreateTask(app: App, uid: string, req: CreateTaskReq): Pro
       TaskPending,
     ],
   )
+  await syncGoalStatus(app, assoc.goalID)
   return { task: await taskItemByID(app, id) }
 }
 
@@ -323,15 +318,6 @@ export async function UpdateTask(app: App, uid: string, req: UpdateTaskReq): Pro
   validateDescription(req.description, 300, '描述不能超过 300 字')
 
   const assoc = await resolveTaskAssociation(app, uid, req.goalId, req.stageId)
-  const associationChanged = assoc.goalID !== old.goal_id || assoc.stageID !== old.stage_id
-  if (associationChanged) {
-    if (assoc.goal && assoc.goal.status === StatusCompleted) {
-      throw BadRequest('目标已完成，恢复进行中后才能新增事项')
-    }
-    if (assoc.stage && assoc.stage.status === StatusCompleted) {
-      throw BadRequest('阶段已完成，恢复进行中后才能新增事项')
-    }
-  }
 
   const assignee = await normalizeAssignee(app, uid, assoc.goalID, req.assigneeId)
   const startDate = normalizeDateTimeField(req.startDate)
@@ -424,6 +410,8 @@ export async function UpdateTask(app: App, uid: string, req: UpdateTaskReq): Pro
       ],
     )
   }
+  await syncGoalStatus(app, assoc.goalID)
+  await syncGoalStatus(app, old.goal_id)
   return { task: await taskItemByID(app, req.id) }
 }
 
@@ -458,6 +446,7 @@ export async function CompleteTask(app: App, uid: string, id: string): Promise<T
       `UPDATE tasks SET status = $1, completed_at = NOW(), completed_by = $2, updated_at = NOW() WHERE id = $3`,
       [TaskDone, uid, id],
     )
+    await syncGoalStatus(app, task.goal_id)
     return { task: await taskItemByID(app, id) }
   }
 
@@ -503,6 +492,7 @@ export async function CompleteTask(app: App, uid: string, id: string): Promise<T
       ],
     )
     if (res && Number(res.inserted) > 0) {
+      await syncGoalStatus(app, task.goal_id)
       return { task: await taskItemByID(app, id) }
     }
     const fresh = await getTaskRaw(app, id)
@@ -532,11 +522,13 @@ export async function EndLoop(app: App, uid: string, id: string): Promise<TaskRe
       [TaskEnded, uid, id],
     )
   }
+  await syncGoalStatus(app, task.goal_id)
   return { task: await taskItemByID(app, id) }
 }
 
 export async function DeleteTask(app: App, uid: string, id: string): Promise<OkResp> {
-  await requireTaskAccess(app, uid, id)
+  const { task } = await requireTaskAccess(app, uid, id)
   await queryRows(app, `DELETE FROM tasks WHERE id = $1`, [id])
+  await syncGoalStatus(app, task.goal_id)
   return { message: '已删除' }
 }

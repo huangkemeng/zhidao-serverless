@@ -7,16 +7,12 @@ import { loadConfig, type Env as WorkerEnv } from './config'
 import { createApp, ensureSchema, type App } from './db'
 import { AppError, BadRequest, Unauthorized } from './errors'
 import {
-  CompleteGoal,
   CreateGoal,
   CreateStage,
-  CompleteStage,
   DeleteGoal,
   DeleteStage,
   GetGoal,
   ListGoals,
-  ReopenGoal,
-  ReopenStage,
   UpdateGoal,
   UpdateStage,
 } from './goals'
@@ -266,16 +262,6 @@ app.put('/api/goals/:id', async (c) => {
   )
 })
 
-app.post('/api/goals/:id/complete', async (c) => {
-  const { app: appCtx, uid } = authCtx(c)
-  return c.json(await CompleteGoal(appCtx, uid, c.req.param('id')))
-})
-
-app.post('/api/goals/:id/reopen', async (c) => {
-  const { app: appCtx, uid } = authCtx(c)
-  return c.json(await ReopenGoal(appCtx, uid, c.req.param('id')))
-})
-
 app.delete('/api/goals/:id', async (c) => {
   const { app: appCtx, uid } = authCtx(c)
   return c.json(await DeleteGoal(appCtx, uid, c.req.param('id')))
@@ -328,16 +314,6 @@ app.put('/api/stages/:id', async (c) => {
       dueDate: str(b, 'dueDate'),
     }),
   )
-})
-
-app.post('/api/stages/:id/complete', async (c) => {
-  const { app: appCtx, uid } = authCtx(c)
-  return c.json(await CompleteStage(appCtx, uid, c.req.param('id')))
-})
-
-app.post('/api/stages/:id/reopen', async (c) => {
-  const { app: appCtx, uid } = authCtx(c)
-  return c.json(await ReopenStage(appCtx, uid, c.req.param('id')))
 })
 
 app.delete('/api/stages/:id', async (c) => {

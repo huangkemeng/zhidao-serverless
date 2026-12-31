@@ -124,10 +124,10 @@ export const openapiSpec = {
           description: { type: 'string' },
           startDate: { type: 'string', description: '开始时间,YYYY-MM-DD 或 YYYY-MM-DDTHH:MM' },
           dueDate: { type: 'string', description: '结束时间,YYYY-MM-DD 或 YYYY-MM-DDTHH:MM' },
-          status: { type: 'string', enum: ['active', 'completed'] },
+          status: { type: 'string', enum: ['active', 'completed'], description: '由阶段内事项决定:事项全部完成时为 completed' },
           createdAt: { type: 'string' },
           completedAt: { type: 'string', description: '完成时间,未完成时为空字符串' },
-          progress: { $ref: '#/components/schemas/Progress' },
+          progress: { $ref: '#/components/schemas/Progress', description: '阶段内已完成事项数与事项总数' },
           taskCount: { type: 'integer' },
         },
         required: [
@@ -216,14 +216,14 @@ export const openapiSpec = {
           title: { type: 'string' },
           description: { type: 'string' },
           dueDate: { type: 'string', description: '达成时间 YYYY-MM-DD,可为空字符串' },
-          status: { type: 'string', enum: ['active', 'completed'] },
+          status: { type: 'string', enum: ['active', 'completed'], description: '由全部阶段与直接事项决定:都已达成时为 completed' },
           creatorId: { type: 'string' },
           createdAt: { type: 'string' },
           completedAt: { type: 'string' },
           shared: { type: 'boolean', description: '成员数 >= 2 时为 true' },
           members: { type: 'array', items: { $ref: '#/components/schemas/User' } },
           stages: { type: 'array', items: { $ref: '#/components/schemas/Stage' } },
-          progress: { $ref: '#/components/schemas/Progress' },
+          progress: { $ref: '#/components/schemas/Progress', description: '已完成阶段数 + 已完成直接事项数 / 阶段数 + 直接事项总数' },
           taskCount: { type: 'integer' },
           tasks: { type: 'array', items: { $ref: '#/components/schemas/TaskItem' } },
         },
@@ -516,24 +516,6 @@ export const openapiSpec = {
         responses: { '200': ok('OkResp'), ...commonErrors() },
       },
     },
-    '/api/goals/{id}/complete': {
-      post: {
-        tags: ['目标'],
-        summary: '完成目标',
-        security: bearer,
-        parameters: [pathId('目标 ID')],
-        responses: { '200': ok('GoalResp'), ...commonErrors() },
-      },
-    },
-    '/api/goals/{id}/reopen': {
-      post: {
-        tags: ['目标'],
-        summary: '重开目标',
-        security: bearer,
-        parameters: [pathId('目标 ID')],
-        responses: { '200': ok('GoalResp'), ...commonErrors() },
-      },
-    },
     '/api/goals/{id}/members': {
       post: {
         tags: ['成员'],
@@ -595,24 +577,6 @@ export const openapiSpec = {
         security: bearer,
         parameters: [pathId('阶段 ID')],
         responses: { '200': ok('OkResp'), ...commonErrors() },
-      },
-    },
-    '/api/stages/{id}/complete': {
-      post: {
-        tags: ['阶段'],
-        summary: '完成阶段',
-        security: bearer,
-        parameters: [pathId('阶段 ID')],
-        responses: { '200': ok('StageResp'), ...commonErrors() },
-      },
-    },
-    '/api/stages/{id}/reopen': {
-      post: {
-        tags: ['阶段'],
-        summary: '重开阶段',
-        security: bearer,
-        parameters: [pathId('阶段 ID')],
-        responses: { '200': ok('StageResp'), ...commonErrors() },
       },
     },
     '/api/tasks': {

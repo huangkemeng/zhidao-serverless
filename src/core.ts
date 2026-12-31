@@ -134,18 +134,29 @@ export async function buildGoal(app: App, g: GoalRow): Promise<Goal> {
   const tasks: TaskItem[] = []
   const stageDone = new Map<string, number>()
   const stageTotal = new Map<string, number>()
-  let goalDone = 0
+  let directDone = 0
+  let directTotal = 0
   for (const tr of taskRows) {
     tasks.push(taskViewToItem(tr))
     const done = tr.status === TaskDone || (tr.is_recurring && tr.status === TaskEnded)
-    if (done) goalDone++
     if (tr.stage_id !== '') {
       stageTotal.set(tr.stage_id, (stageTotal.get(tr.stage_id) ?? 0) + 1)
       if (done) stageDone.set(tr.stage_id, (stageDone.get(tr.stage_id) ?? 0) + 1)
+    } else {
+      // 直接关联目标的事项：完成一个，目标进度 +1。
+      directTotal++
+      if (done) directDone++
     }
   }
 
+  // 目标进度 = 阶段 + 直接关联目标的事项：阶段内事项全部完成才算该阶段完成，空阶段只计入总数。
+  let goalDone = directDone
+  const goalTotal = directTotal + stageRows.length
   const stages: Stage[] = stageRows.map((sr) => {
+    const total = stageTotal.get(sr.id) ?? 0
+    const done = stageDone.get(sr.id) ?? 0
+    const completed = total > 0 && done === total
+    if (completed) goalDone++
     const completedAtDate = toDate(sr.completed_at)
     return {
       id: sr.id,
@@ -154,30 +165,28 @@ export async function buildGoal(app: App, g: GoalRow): Promise<Goal> {
       description: sr.description,
       startDate: sr.start_date,
       dueDate: sr.due_date,
-      status: sr.status,
+      status: completed ? StatusCompleted : StatusActive,
       createdAt: formatTime(toDate(sr.created_at) ?? new Date(0)),
-      completedAt: completedAtDate ? formatTime(completedAtDate) : '',
-      progress: {
-        done: stageDone.get(sr.id) ?? 0,
-        total: stageTotal.get(sr.id) ?? 0,
-      },
-      taskCount: stageTotal.get(sr.id) ?? 0,
+      completedAt: completed && completedAtDate ? formatTime(completedAtDate) : '',
+      progress: { done, total },
+      taskCount: total,
     }
   })
 
   const members: User[] = memberRows.map(toTypesUser)
 
+  const goalCompleted = goalTotal > 0 && goalDone === goalTotal
   const completedAtDate = toDate(g.completed_at)
-  const progress: Progress = { done: goalDone, total: tasks.length }
+  const progress: Progress = { done: goalDone, total: goalTotal }
   return {
     id: g.id,
     title: g.title,
     description: g.description,
     dueDate: g.due_date,
-    status: g.status,
+    status: goalCompleted ? StatusCompleted : StatusActive,
     creatorId: g.creator_id,
     createdAt: formatTime(toDate(g.created_at) ?? new Date(0)),
-    completedAt: completedAtDate ? formatTime(completedAtDate) : '',
+    completedAt: goalCompleted && completedAtDate ? formatTime(completedAtDate) : '',
     shared: members.length >= 2,
     members,
     stages,

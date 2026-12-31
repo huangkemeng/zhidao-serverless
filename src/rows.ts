@@ -196,6 +196,57 @@ export function listGoalMemberRows(app: App, goalID: string): Promise<UserLiteRo
 
 // ---- stages ----
 
+// syncGoalStatus 把「阶段内事项全部完成 → 阶段完成；全部阶段 + 直接事项完成 → 目标完成」写回库。
+// 读接口按事项实时推导状态，这里落库是为了让 goals/stages.status 与派生结果保持一致。
+export async function syncGoalStatus(app: App, goalID: string): Promise<void> {
+  if (goalID === '') return
+  await queryRows(
+    app,
+    `WITH stage_stat AS (
+       SELECT s.id,
+              COUNT(t.id)::int AS total,
+              COUNT(t.id) FILTER (
+                WHERE t.status = 'done' OR (t.is_recurring AND t.status = 'ended')
+              )::int AS done
+         FROM stages s
+         LEFT JOIN tasks t ON t.stage_id = s.id
+        WHERE s.goal_id = $1
+        GROUP BY s.id
+     ), stage_upd AS (
+       UPDATE stages s SET
+         status = CASE WHEN ss.total > 0 AND ss.done = ss.total THEN 'completed' ELSE 'active' END,
+         completed_at = CASE
+           WHEN ss.total > 0 AND ss.done = ss.total THEN COALESCE(s.completed_at, NOW())
+           ELSE NULL
+         END,
+         updated_at = NOW()
+         FROM stage_stat ss
+        WHERE s.id = ss.id
+     ), direct_stat AS (
+       SELECT COUNT(*)::int AS total,
+              COUNT(*) FILTER (
+                WHERE status = 'done' OR (is_recurring AND status = 'ended')
+              )::int AS done
+         FROM tasks
+        WHERE goal_id = $1 AND stage_id IS NULL
+     ), goal_stat AS (
+       SELECT (SELECT COUNT(*)::int FROM stage_stat) + d.total AS total,
+              (SELECT COUNT(*)::int FROM stage_stat WHERE total > 0 AND done = total) + d.done AS done
+         FROM direct_stat d
+     )
+     UPDATE goals g SET
+       status = CASE WHEN gs.total > 0 AND gs.done = gs.total THEN 'completed' ELSE 'active' END,
+       completed_at = CASE
+         WHEN gs.total > 0 AND gs.done = gs.total THEN COALESCE(g.completed_at, NOW())
+         ELSE NULL
+       END,
+       updated_at = NOW()
+       FROM goal_stat gs
+      WHERE g.id = $1`,
+    [goalID],
+  )
+}
+
 export function getStageRow(app: App, id: string): Promise<StageRow | null> {
   return queryOne<StageRow>(app, `SELECT ${stageCols} FROM stages WHERE id = $1`, [id])
 }

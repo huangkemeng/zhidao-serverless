@@ -1,6 +1,6 @@
 # zhidao-serverless
 
-知到（zhidao）的后端 API，部署在 Cloudflare Workers 上。接口与 Go 版保持一致，数据库使用 Neon PostgreSQL。
+知到（zhidao）的后端 API，部署在 Cloudflare Workers 上，数据库使用 Neon PostgreSQL。
 
 [![Deploy to Cloudflare Workers](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/huangkemeng/zhidao-serverless)
 
@@ -171,10 +171,10 @@ npm run deploy
 | `npm run typecheck` | TypeScript 类型检查 |
 | `npm run check` | 类型检查 + 部署预构建（`wrangler deploy --dry-run`） |
 
-## 与 Go 版的数据兼容
+## 数据格式约定
 
-- 密码使用 PBKDF2-HMAC-SHA256，120000 次迭代，存储格式为 `pbkdf2$120000$<salt>$<hash>`，与 Go 版 `crypto/pbkdf2` 生成的结果互相可校验
-- token 由 `base64url(payload).base64url(HMAC-SHA256(payload, AUTH_SECRET))` 组成，Go 版签发的 token 可直接在这里使用，反之亦然
+- 密码使用 PBKDF2-HMAC-SHA256，120000 次迭代，存储格式为 `pbkdf2$120000$<salt>$<hash>`
+- token 由 `base64url(payload).base64url(HMAC-SHA256(payload, AUTH_SECRET))` 组成
 - 时间统一按东八区处理
 
 ## License

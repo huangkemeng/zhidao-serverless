@@ -66,7 +66,7 @@ app.post('/api/goals', async (c) => {
 ## 6. 时间处理
 
 - 只用 [time.ts](file:///d:/我的/MyCodes/zhidao/zhidao-serverless/src/time.ts)。**禁止** `toISOString`、`toLocaleString`、日期库、`new Date('YYYY-MM-DD')`
-- 固定东八区（CST +08:00），与 Go 版 `time.FixedZone("CST", 8*3600)` 一致
+- 固定东八区（CST +08:00）
 - 响应时间字段用 `formatTime()` → RFC3339 `2026-12-31T10:00:00+08:00`
 - 时间字段没有值时输出 `''`，不要输出 `null`（响应类型里也是 `string`）
 - DB 返回的 `timestamptz` 一律经 `toDate()` 转 Date 再格式化；"取不到的默认值"统一写 `formatTime(toDate(x) ?? new Date(0))` 或 `''`
@@ -89,7 +89,6 @@ app.post('/api/goals', async (c) => {
 - 独立事项（`goal_id === ''`）只有 `assignee_id === uid` 可读写
 - 目标/阶段已完成（`StatusCompleted`）时禁止新增阶段与事项
 - 循环事项的排期计算只在 [tasks.ts](file:///d:/我的/MyCodes/zhidao/zhidao-serverless/src/tasks.ts#L40-L129) 内实现（`nextAfter` / `nextOccurrenceAfter` / `futureOccurrences`），其他模块复用导出函数，不要另写一套
-- "完成"的事务语义、撤销窗口、结束循环等规则改动前，先确认与 Go 版行为一致
 
 ## 9. 响应约定
 
@@ -108,7 +107,7 @@ app.post('/api/goals', async (c) => {
 ## 11. 注释与代码风格
 
 - 缩进 2 空格，**不写分号**，字符串用单引号，行宽约 100
-- 注释用中文，只解释"为什么/与 Go 版的对应关系"，不解释代码字面含义
+- 注释用中文，只解释"为什么"，不解释代码字面含义
 - 区块分隔注释沿用 `// ---- 目标 ----` 形式
 - 仅在需要时写注释；不要为一次性逻辑额外抽工具函数
 
@@ -125,5 +124,5 @@ npm run check       # tsc --noEmit && wrangler deploy --dry-run
 - 在 Workers 里用 Node 内置模块、DB 长连接、本地缓存代替 DB
 - 在路由层写业务逻辑，或在业务层直接拼 SQL 绕过 `rows.ts`
 - 用 `null` 表达"未设置"的字符串字段，或响应里返回 `null` 时间
-- 改坏与 Go 版的数据兼容：PBKDF2 120000 次 + `pbkdf2$120000$salt$hash` 格式、`base64url(payload).base64url(HMAC-SHA256)` token、东八区时间、空串空值语义
+- 改坏既有数据兼容：PBKDF2 120000 次 + `pbkdf2$120000$salt$hash` 格式、`base64url(payload).base64url(HMAC-SHA256)` token、东八区时间、空串空值语义
 - 留下 `console.log` 调试代码（错误日志用 `console.error`）

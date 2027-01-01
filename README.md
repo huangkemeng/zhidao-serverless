@@ -66,7 +66,7 @@ Workers 使用 Neon 的 HTTP 驱动，走 pooler 连接串可以避免占满数�
 | --- | --- | --- |
 | 桌面端（Windows / macOS / Linux，Tauri） | [zhidao-desktop](https://github.com/huangkemeng/zhidao-desktop) | 打开「设置 → 接口地址」，填入 Worker 地址，如 `https://zhidao-serverless.<你的子域>.workers.dev` |
 | Web 端（React + Vite） | [zhidao-web](https://github.com/huangkemeng/zhidao-web) | 复制 `.env.example` 为 `.env`，把 `VITE_API_BASE_URL` 设为 Worker 地址后再构建部署 |
-| App 端 | [zhidao-app](https://github.com/huangkemeng/zhidao-app) | 仓库已建，客户端尚未发布，暂不可用 |
+| App 端（iOS / Android，Expo） | [zhidao-app](https://github.com/huangkemeng/zhidao-app) | 应用内「我的 → 服务器地址」填入 Worker 地址，也可构建时通过 `EXPO_PUBLIC_API_URL` 注入 |
 
 - 接口地址只填域名和端口，**不带 `/api` 后缀**；本地调试时填 `http://localhost:8787` 即可
 - 三端共用同一套账号与数据：在任意一端注册，其余端直接登录就能看到相同的目标与事项

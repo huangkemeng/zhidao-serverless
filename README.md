@@ -58,6 +58,21 @@ Workers 使用 Neon 的 HTTP 驱动，走 pooler 连接串可以避免占满数�
 - **修改代码后重新部署**：一键部署生成的仓库 fork 在你自己的账号下，改动后用 Cloudflare 控制台的 Deploy 按钮（或开启 Git 自动部署）发布；也可以本地 clone 后按下面的命令行方式部署
 - **免费额度**：Workers 免费计划每天 10 万次请求；Neon 免费计划有存储与计算时长限制，长时间无流量会自动休眠，首个请求需要等冷启动
 
+## 搭配前端使用
+
+本仓库只提供 HTTP API，界面在另外三个仓库里，任选其一，把接口地址指向你部署好的 Worker 即可：
+
+| 端 | 仓库 | 如何接入 |
+| --- | --- | --- |
+| 桌面端（Windows / macOS / Linux，Tauri） | [zhidao-desktop](https://github.com/huangkemeng/zhidao-desktop) | 打开「设置 → 接口地址」，填入 Worker 地址，如 `https://zhidao-serverless.<你的子域>.workers.dev` |
+| Web 端（React + Vite） | [zhidao-web](https://github.com/huangkemeng/zhidao-web) | 复制 `.env.example` 为 `.env`，把 `VITE_API_BASE_URL` 设为 Worker 地址后再构建部署 |
+| App 端 | [zhidao-app](https://github.com/huangkemeng/zhidao-app) | 仓库已建，客户端尚未发布，暂不可用 |
+
+- 接口地址只填域名和端口，**不带 `/api` 后缀**；本地调试时填 `http://localhost:8787` 即可
+- 三端共用同一套账号与数据：在任意一端注册，其余端直接登录就能看到相同的目标与事项
+- Web 端也可以部署到 Cloudflare Pages / Workers，只要 `VITE_API_BASE_URL` 指向本 Worker，`/api/*` 的 CORS 已经放开，不需要额外配置
+- 想先验证接口是否正常，打开 `<你的 Worker 地址>/swagger` 调一次 `/api/auth/register`
+
 ## 功能
 
 - 账号：邮箱注册、登录、修改昵称，token 有效期 30 天

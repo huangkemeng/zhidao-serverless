@@ -2,6 +2,8 @@
 
 知到（zhidao）的后端 API，部署在 Cloudflare Workers 上。接口与 Go 版保持一致，数据库使用 Neon PostgreSQL。
 
+[![Deploy to Cloudflare Workers](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/huangkemeng/zhidao-serverless)
+
 ## 功能
 
 - 账号：邮箱注册、登录、修改昵称，token 有效期 30 天
@@ -77,9 +79,65 @@ npm run dev
 
 共 6 张表：`users`、`goals`、`goal_members`、`stages`、`tasks`、`task_occurrences`。
 
-## 部署到 Cloudflare Workers
+## 一键部署
 
-首次部署前先登录并配置线上密钥。`.env` 只用于本地开发，不会上传到线上。
+点击下方按钮即可把本仓库部署到你自己的 Cloudflare 账号：
+
+[![Deploy to Cloudflare Workers](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/huangkemeng/zhidao-serverless)
+
+Cloudflare 会引导你完成 GitHub 授权、把仓库 fork 一份到你账号下、创建 Worker 并执行首次部署，全程不需要在本地安装 Node.js 或 wrangler。
+
+### 前置准备
+
+三样东西都能免费拿到：
+
+| 需要 | 用途 | 获取方式 |
+| --- | --- | --- |
+| Cloudflare 账号 | 托管 Worker | [注册](https://dash.cloudflare.com/sign-up) |
+| GitHub 账号 | 一键部署会 fork 仓库到你的账号下 | — |
+| Neon 数据库 | 存储业务数据 | [一键申请](https://console.neon.tech/signup) |
+
+Neon 申请步骤：
+
+1. 打开 [Neon 控制台](https://console.neon.tech/signup)，用 GitHub 账号一键登录，创建 Project 时选一个离你近的区域
+2. 进入 Project，找到 **Connection string** 并复制
+3. 连接串请选 **Pooled connection**（主机名带 `-pooler`），并保留结尾的 `?sslmode=require`，形如：
+
+```
+postgresql://neondb_owner:xxxx@ep-xxxx-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require
+```
+
+Workers 使用 Neon 的 HTTP 驱动，走 pooler 连接串可以避免占满数据库连接数。
+
+### 部署后配置环境变量
+
+一键部署不会把数据库地址和密钥写进 Worker，部署完成后需要手动补上，否则所有 `/api/*` 请求都会返回 500。
+
+路径：Cloudflare 控制台 → **Workers & Pages** → `zhidao-serverless` → **Settings** → **Variables and Secrets**，添加：
+
+| 变量名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `DATABASE_URL` | Secret | 是 | 上一步复制的 Neon 连接串，保留 `?sslmode=require` |
+| `AUTH_SECRET` | Secret | 生产环境必填 | token 签名密钥，建议用 `openssl rand -base64 32` 生成随机串 |
+| `AUTH_EXPIRE_HOURS` | Text | 否 | token 有效期（小时），默认 `720` |
+
+保存后 Cloudflare 会自动发布新版本，不需要重新部署。
+
+配置完成后访问 `https://zhidao-serverless.<你的子域>.workers.dev/swagger`，用注册接口拿到 `token`，点击 **Authorize** 填入即可在线调试。
+
+## 部署注意事项
+
+- **先配环境变量再访问接口**：缺少 `DATABASE_URL` 时任何 `/api/*` 请求都只会返回 500，先按上一节补全再调试
+- **建表是懒执行的**：首次收到 `/api/*` 请求时才执行建表迁移，仅仅打开 `/swagger` 不会建表。部署后先调用一次注册或登录接口（Swagger 里执行一次 `/api/auth/register`）触发表结构创建
+- **生产环境必须设置 `AUTH_SECRET`**：不设置会回落到默认值 `zhidao-dev-secret`，任何人都能据此伪造 token
+- **`workers.dev` 域名在部分网络下无法访问**：需要稳定访问时，在 Cloudflare 控制台为 Worker 绑定自定义域名
+- **前端跨域**：`/api/*` 已开启 `Access-Control-Allow-Origin: *`，前端可部署在任意域名下直接调用；如需收紧，改 [src/index.ts](./src/index.ts) 里的 CORS 配置
+- **修改代码后重新部署**：一键部署生成的仓库 fork 在你自己的账号下，改动后用 Cloudflare 控制台的 Deploy 按钮（或开启 Git 自动部署）发布；也可以本地 clone 后按下面的命令行方式部署
+- **免费额度**：Workers 免费计划每天 10 万次请求；Neon 免费计划有存储与计算时长限制，长时间无流量会自动休眠，首个请求需要等冷启动
+
+## 手动部署（命令行）
+
+不想 fork 仓库、或者需要自己控制部署流程时，可以用 wrangler 在本地部署。首次部署前先登录并配置线上密钥。`.env` 只用于本地开发，不会上传到线上。
 
 ```bash
 npx wrangler login
@@ -90,8 +148,6 @@ npm run deploy
 ```
 
 部署成功后输出形如 `https://zhidao-serverless.<你的子域>.workers.dev`。修改代码后再次执行 `npm run deploy` 即可。
-
-`workers.dev` 域名在部分网络下无法直接访问，需要稳定访问时可在 Cloudflare 控制台为 Worker 绑定自定义域名。
 
 ## 脚本
 

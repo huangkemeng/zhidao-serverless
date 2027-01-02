@@ -13,16 +13,19 @@ import {
   DeleteStage,
   GetGoal,
   ListGoals,
+  ReorderStages,
   UpdateGoal,
   UpdateStage,
 } from './goals'
 import { AddMember, RemoveMember } from './members'
 import { openapiSpec, swaggerHtml } from './openapi'
+import { ReviewWeek } from './reviews'
 import {
   CompleteTask,
   CreateTask,
   DeleteTask,
   EndLoop,
+  ReorderTasks,
   StartTask,
   UpdateTask,
   type RecurrenceInput,
@@ -135,6 +138,18 @@ function bool(body: Record<string, unknown>, key: string): boolean {
   if (v === undefined || v === null) return false
   if (typeof v !== 'boolean') throw BadRequest('请求参数格式不正确')
   return v
+}
+
+function strList(body: Record<string, unknown>, key: string): string[] {
+  const v = body[key]
+  if (v === undefined || v === null) return []
+  if (!Array.isArray(v)) throw BadRequest('请求参数格式不正确')
+  const out: string[] = []
+  for (const item of v) {
+    if (typeof item !== 'string') throw BadRequest('请求参数格式不正确')
+    out.push(item)
+  }
+  return out
 }
 
 // 可缺省的布尔参数：未传时取 fallback。
@@ -302,6 +317,12 @@ app.post('/api/goals/:id/stages', async (c) => {
   )
 })
 
+app.post('/api/goals/:id/stages/reorder', async (c) => {
+  const { app: appCtx, uid } = authCtx(c)
+  const b = await readBody(c)
+  return c.json(await ReorderStages(appCtx, uid, c.req.param('id'), { ids: strList(b, 'ids') }))
+})
+
 app.put('/api/stages/:id', async (c) => {
   const { app: appCtx, uid } = authCtx(c)
   const b = await readBody(c)
@@ -384,6 +405,12 @@ app.delete('/api/tasks/:id', async (c) => {
   return c.json(await DeleteTask(appCtx, uid, c.req.param('id')))
 })
 
+app.post('/api/tasks/reorder', async (c) => {
+  const { app: appCtx, uid } = authCtx(c)
+  const b = await readBody(c)
+  return c.json(await ReorderTasks(appCtx, uid, { ids: strList(b, 'ids') }))
+})
+
 // ---- 视图 ----
 
 app.get('/api/today', async (c) => {
@@ -401,6 +428,11 @@ app.get('/api/calendar', async (c) => {
 app.get('/api/team', async (c) => {
   const { app: appCtx, uid } = authCtx(c)
   return c.json(await Team(appCtx, uid))
+})
+
+app.get('/api/reviews/week', async (c) => {
+  const { app: appCtx, uid } = authCtx(c)
+  return c.json(await ReviewWeek(appCtx, uid, c.req.query('start') ?? ''))
 })
 
 // ---- 统一错误处理 ----

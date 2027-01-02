@@ -22,13 +22,15 @@ import {
   getTaskRaw,
   getTaskView,
   goalMemberRole,
+  listTaskIDsInScope,
+  nextTaskSortOrder,
   syncGoalStatus,
   type GoalRow,
   type StageRow,
   type TaskRow,
 } from './rows'
 import { calDateToString, parseDate, todayStr } from './time'
-import type { OkResp, Recurrence, TaskItem, TaskResp } from './types'
+import type { OkResp, Recurrence, ReorderReq, TaskItem, TaskResp } from './types'
 import {
   datePart,
   normalizeDateTimeField,
@@ -285,10 +287,11 @@ export async function CreateTask(app: App, uid: string, req: CreateTaskReq): Pro
   }
   const id = crypto.randomUUID()
   const weekdays = joinWeekdays(rec.weekdays)
+  const sortOrder = await nextTaskSortOrder(app, assoc.goalID, assoc.stageID, uid)
   await queryRows(
     app,
-    `INSERT INTO tasks (id, goal_id, stage_id, title, description, assignee_id, start_date, due_date, is_recurring, rec_freq, rec_weekdays, rec_day, rec_end_date, is_important, is_urgent, status)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+    `INSERT INTO tasks (id, goal_id, stage_id, title, description, assignee_id, start_date, due_date, is_recurring, rec_freq, rec_weekdays, rec_day, rec_end_date, is_important, is_urgent, status, sort_order)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
     [
       id,
       nullableID(assoc.goalID),
@@ -306,6 +309,7 @@ export async function CreateTask(app: App, uid: string, req: CreateTaskReq): Pro
       req.important,
       req.urgent,
       TaskPending,
+      sortOrder,
     ],
   )
   await syncGoalStatus(app, assoc.goalID)
@@ -531,4 +535,46 @@ export async function DeleteTask(app: App, uid: string, id: string): Promise<OkR
   await queryRows(app, `DELETE FROM tasks WHERE id = $1`, [id])
   await syncGoalStatus(app, task.goal_id)
   return { message: '已删除' }
+}
+
+// ---- 事项顺序 ----
+
+// ReorderTasks 按传入顺序重排同一范围内（同目标同阶段，或同负责人的独立事项）的事项，
+// 按数组顺序赋 1..N；ids 必须恰好覆盖该范围内的全部事项。
+export async function ReorderTasks(app: App, uid: string, req: ReorderReq): Promise<OkResp> {
+  const ids = req.ids
+  if (ids.length === 0) {
+    return { message: '顺序已保存' }
+  }
+  let goalID = ''
+  let stageID = ''
+  let first = true
+  for (const id of ids) {
+    const { task } = await requireTaskAccess(app, uid, id)
+    if (first) {
+      goalID = task.goal_id
+      stageID = task.stage_id
+      first = false
+      continue
+    }
+    if (task.goal_id !== goalID || task.stage_id !== stageID) {
+      throw BadRequest('只能对同一阶段或同一目标下的事项排序')
+    }
+  }
+  const scopeIDs = await listTaskIDsInScope(app, goalID, stageID, uid)
+  const known = new Set(scopeIDs)
+  if (
+    ids.length !== scopeIDs.length ||
+    new Set(ids).size !== ids.length ||
+    !ids.every((id) => known.has(id))
+  ) {
+    throw BadRequest('事项列表已变化，请刷新后重试')
+  }
+  const sql = app.sql
+  await sql.transaction(
+    ids.map((id, i) =>
+      sql.query(`UPDATE tasks SET sort_order = $1, updated_at = NOW() WHERE id = $2`, [i + 1, id]),
+    ),
+  )
+  return { message: '顺序已保存' }
 }

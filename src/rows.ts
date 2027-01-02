@@ -40,6 +40,7 @@ export interface StageRow {
   start_date: string
   due_date: string
   status: string
+  sort_order: number
   created_at: Timestamp
   updated_at: Timestamp
   completed_at: Timestamp | null
@@ -62,6 +63,7 @@ export interface TaskRow {
   is_important: boolean
   is_urgent: boolean
   status: string
+  sort_order: number
   completed_by: string
   completed_at: Timestamp | null
   created_at: Timestamp
@@ -90,6 +92,7 @@ export interface TaskViewRow {
   is_important: boolean
   is_urgent: boolean
   status: string
+  sort_order: number
   completed_at: Timestamp | null
   completed_by: string
   completed_by_name: string
@@ -107,14 +110,14 @@ export interface OccurrenceRow {
 
 export const goalCols = `id, title, description, quadrant, due_date, status, creator_id, created_at, updated_at, completed_at`
 
-export const stageCols = `id, goal_id, title, description, quadrant, start_date, due_date, status, created_at, updated_at, completed_at`
+export const stageCols = `id, goal_id, title, description, quadrant, start_date, due_date, status, sort_order, created_at, updated_at, completed_at`
 
-export const taskCols = `id, COALESCE(goal_id, '') AS goal_id, COALESCE(stage_id, '') AS stage_id, title, description, assignee_id, start_date, due_date, is_recurring, rec_freq, rec_weekdays, rec_day, rec_end_date, is_important, is_urgent, status, COALESCE(completed_by, '') AS completed_by, completed_at, created_at, updated_at`
+export const taskCols = `id, COALESCE(goal_id, '') AS goal_id, COALESCE(stage_id, '') AS stage_id, title, description, assignee_id, start_date, due_date, is_recurring, rec_freq, rec_weekdays, rec_day, rec_end_date, is_important, is_urgent, status, sort_order, COALESCE(completed_by, '') AS completed_by, completed_at, created_at, updated_at`
 
 export const taskViewSelect = `SELECT t.id, COALESCE(t.goal_id, '') AS goal_id, COALESCE(g.title, '') AS goal_title, COALESCE(g.status, '') AS goal_status,
 	COALESCE(t.stage_id, '') AS stage_id, COALESCE(s.title, '') AS stage_title, COALESCE(s.status, '') AS stage_status,
 	t.title, t.description, t.assignee_id, u.nickname AS assignee_name, t.start_date, t.due_date, t.is_recurring,
-	t.rec_freq, t.rec_weekdays, t.rec_day, t.rec_end_date, t.is_important, t.is_urgent, t.status, t.completed_at,
+	t.rec_freq, t.rec_weekdays, t.rec_day, t.rec_end_date, t.is_important, t.is_urgent, t.status, t.sort_order, t.completed_at,
 	COALESCE(t.completed_by, '') AS completed_by, COALESCE(cu.nickname, '') AS completed_by_name, t.created_at
 	FROM tasks t
 	LEFT JOIN goals g ON g.id = t.goal_id
@@ -318,6 +321,52 @@ export function listPendingTaskViewsAssignedTo(app: App, uid: string): Promise<T
 		ORDER BY t.due_date ASC, t.created_at ASC`,
     [uid],
   )
+}
+
+// ---- sort order ----
+
+// 目标下阶段的下一个排序值：追加到末尾。
+export async function nextStageSortOrder(app: App, goalID: string): Promise<number> {
+  const row = await queryOne<{ max_order: number | null }>(
+    app,
+    `SELECT MAX(sort_order)::int AS max_order FROM stages WHERE goal_id = $1`,
+    [goalID],
+  )
+  return (row?.max_order ?? 0) + 1
+}
+
+// 事项的下一个排序值，按所属范围（阶段内 / 目标直挂 / 独立）取最大值 +1。
+export async function nextTaskSortOrder(
+  app: App,
+  goalID: string,
+  stageID: string,
+  uid: string,
+): Promise<number> {
+  const row = await queryOne<{ max_order: number | null }>(
+    app,
+    `SELECT MAX(sort_order)::int AS max_order FROM tasks
+		 WHERE COALESCE(goal_id, '') = $1 AND COALESCE(stage_id, '') = $2
+		   AND ($3 = '' OR assignee_id = $3)`,
+    [goalID, stageID, goalID === '' ? uid : ''],
+  )
+  return (row?.max_order ?? 0) + 1
+}
+
+// 某一排序范围内（同目标同阶段，或独立事项按负责人）的全部事项 ID。
+export async function listTaskIDsInScope(
+  app: App,
+  goalID: string,
+  stageID: string,
+  uid: string,
+): Promise<string[]> {
+  const rows = await queryRows<{ id: string }>(
+    app,
+    `SELECT id FROM tasks
+		 WHERE COALESCE(goal_id, '') = $1 AND COALESCE(stage_id, '') = $2
+		   AND ($3 = '' OR assignee_id = $3)`,
+    [goalID, stageID, goalID === '' ? uid : ''],
+  )
+  return rows.map((r) => r.id)
 }
 
 // ---- occurrences ----

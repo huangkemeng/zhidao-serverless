@@ -52,6 +52,15 @@ export function addDays(date: string, days: number): string {
   return calDateToString(d)
 }
 
+// 返回某日所在周的周一（东八区日历周，周一为一周开始）。
+export function weekStart(dateStr: string): string {
+  const d = parseDate(dateStr)
+  if (!d) return dateStr
+  const offset = (d.getUTCDay() + 6) % 7
+  d.setUTCDate(d.getUTCDate() - offset)
+  return calDateToString(d)
+}
+
 // 把数据库返回的 timestamptz 值统一转为 Date。
 export function toDate(v: unknown): Date | null {
   if (v === null || v === undefined) return null

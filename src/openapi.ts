@@ -53,9 +53,10 @@ export const openapiSpec = {
     { name: '认证', description: '注册、登录与个人信息' },
     { name: '目标', description: '目标的增删改查与完成/重开' },
     { name: '成员', description: '目标成员管理' },
-    { name: '阶段', description: '阶段管理' },
-    { name: '事项', description: '事项(含循环事项)管理' },
+    { name: '阶段', description: '阶段管理与排序' },
+    { name: '事项', description: '事项(含循环事项)管理与排序' },
     { name: '视图', description: '今日 / 日历 / 团队视图' },
+    { name: '回顾', description: '周回顾视图' },
   ],
   components: {
     securitySchemes: {
@@ -125,6 +126,7 @@ export const openapiSpec = {
           startDate: { type: 'string', description: '开始时间,YYYY-MM-DD 或 YYYY-MM-DDTHH:MM' },
           dueDate: { type: 'string', description: '结束时间,YYYY-MM-DD 或 YYYY-MM-DDTHH:MM' },
           status: { type: 'string', enum: ['active', 'completed'], description: '由阶段内事项决定:事项全部完成时为 completed' },
+          sortOrder: { type: 'integer', description: '手动排序值,0 表示未排序(回退到默认排序规则),>0 时数字越小越靠前' },
           createdAt: { type: 'string' },
           completedAt: { type: 'string', description: '完成时间,未完成时为空字符串' },
           progress: { $ref: '#/components/schemas/Progress', description: '阶段内已完成事项数与事项总数' },
@@ -138,6 +140,7 @@ export const openapiSpec = {
           'startDate',
           'dueDate',
           'status',
+          'sortOrder',
           'createdAt',
           'completedAt',
           'progress',
@@ -173,6 +176,7 @@ export const openapiSpec = {
             enum: ['pending', 'doing', 'done', 'ended'],
             description: 'pending 待跟进 / doing 跟进中 / done 已完成 / ended 循环已结束',
           },
+          sortOrder: { type: 'integer', description: '手动排序值,0 表示未排序(回退到默认排序规则),>0 时数字越小越靠前' },
           completed: { type: 'boolean' },
           overdue: { type: 'boolean' },
           completedAt: { type: 'string' },
@@ -200,6 +204,7 @@ export const openapiSpec = {
           'quadrant',
           'recurrence',
           'status',
+          'sortOrder',
           'completed',
           'overdue',
           'completedAt',
@@ -290,9 +295,14 @@ export const openapiSpec = {
           date: { type: 'string', description: '今天日期 YYYY-MM-DD' },
           overdue: { type: 'array', items: { $ref: '#/components/schemas/TaskItem' } },
           today: { type: 'array', items: { $ref: '#/components/schemas/TaskItem' } },
+          unplanned: {
+            type: 'array',
+            items: { $ref: '#/components/schemas/TaskItem' },
+            description: '未计划池:截止未到、未设开始时间的未完成事项',
+          },
           completed: { type: 'array', items: { $ref: '#/components/schemas/TaskItem' } },
         },
-        required: ['date', 'overdue', 'today', 'completed'],
+        required: ['date', 'overdue', 'today', 'unplanned', 'completed'],
       },
       CalendarResp: {
         type: 'object',
@@ -308,6 +318,36 @@ export const openapiSpec = {
           sharedGoals: { type: 'array', items: { $ref: '#/components/schemas/Goal' } },
         },
         required: ['assigned', 'sharedGoals'],
+      },
+      ReviewGoal: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          title: { type: 'string' },
+          dueDate: { type: 'string', description: '达成时间 YYYY-MM-DD,可为空字符串' },
+          status: { type: 'string', enum: ['active', 'completed'] },
+          progress: { $ref: '#/components/schemas/Progress' },
+        },
+        required: ['id', 'title', 'dueDate', 'status', 'progress'],
+      },
+      ReviewWeekResp: {
+        type: 'object',
+        properties: {
+          start: { type: 'string', description: '周起始(周一)日期 YYYY-MM-DD' },
+          end: { type: 'string', description: '周结束(周日)日期 YYYY-MM-DD' },
+          completed: {
+            type: 'array',
+            items: { $ref: '#/components/schemas/TaskItem' },
+            description: '该周内完成的事项(含循环事项的各期完成记录)',
+          },
+          overdue: {
+            type: 'array',
+            items: { $ref: '#/components/schemas/TaskItem' },
+            description: '截至今天仍未完成且已过结束时间、由我负责的事项',
+          },
+          goals: { type: 'array', items: { $ref: '#/components/schemas/ReviewGoal' } },
+        },
+        required: ['start', 'end', 'completed', 'overdue', 'goals'],
       },
       // ---- 请求体 ----
       RegisterReq: {
@@ -384,6 +424,17 @@ export const openapiSpec = {
           dueDate: { type: 'string' },
         },
         required: ['title'],
+      },
+      ReorderReq: {
+        type: 'object',
+        properties: {
+          ids: {
+            type: 'array',
+            items: { type: 'string' },
+            description: '按目标顺序排列的全部 ID;必须恰好覆盖当前范围内的全部资源',
+          },
+        },
+        required: ['ids'],
       },
       RecurrenceInput: {
         type: 'object',
@@ -562,6 +613,18 @@ export const openapiSpec = {
         responses: { '200': ok('StageResp'), ...commonErrors() },
       },
     },
+    '/api/goals/{id}/stages/reorder': {
+      post: {
+        tags: ['阶段'],
+        summary: '重排阶段顺序',
+        description:
+          '按 `ids` 数组顺序为该目标的全部阶段赋排序值 1..N;`ids` 必须恰好覆盖目标下全部阶段,顺序即执行顺序。',
+        security: bearer,
+        parameters: [pathId('目标 ID')],
+        requestBody: reqBody('ReorderReq'),
+        responses: { '200': ok('OkResp'), ...commonErrors() },
+      },
+    },
     '/api/stages/{id}': {
       put: {
         tags: ['阶段'],
@@ -603,6 +666,17 @@ export const openapiSpec = {
         summary: '删除事项',
         security: bearer,
         parameters: [pathId('事项 ID')],
+        responses: { '200': ok('OkResp'), ...commonErrors() },
+      },
+    },
+    '/api/tasks/reorder': {
+      post: {
+        tags: ['事项'],
+        summary: '重排事项顺序',
+        description:
+          '按 `ids` 数组顺序为同一范围内(同目标同阶段,或同负责人的独立事项)的事项赋排序值 1..N;`ids` 必须恰好覆盖该范围内的全部事项。',
+        security: bearer,
+        requestBody: reqBody('ReorderReq'),
         responses: { '200': ok('OkResp'), ...commonErrors() },
       },
     },
@@ -686,6 +760,25 @@ export const openapiSpec = {
         description: '返回指派给当前用户的待完成事项,以及当前用户参与的共享目标。',
         security: bearer,
         responses: { '200': ok('TeamResp'), '401': errResp('未登录或登录已过期') },
+      },
+    },
+    '/api/reviews/week': {
+      get: {
+        tags: ['回顾'],
+        summary: '周回顾',
+        description:
+          '返回某一周(周一至周日)的回顾:本周完成的事项、仍逾期的事项、进行中的目标。`start` 缺省时为本周;传入任意日期时归到其所在周的周一。',
+        security: bearer,
+        parameters: [
+          {
+            name: 'start',
+            in: 'query',
+            required: false,
+            description: '周内任意日期 YYYY-MM-DD,缺省为本周',
+            schema: { type: 'string' },
+          },
+        ],
+        responses: { '200': ok('ReviewWeekResp'), ...commonErrors() },
       },
     },
   },

@@ -110,6 +110,10 @@ export const schemaStatements: string[] = [
   `CREATE INDEX IF NOT EXISTS idx_tasks_assignee ON tasks(assignee_id)`,
   `CREATE INDEX IF NOT EXISTS idx_occ_task ON task_occurrences(task_id)`,
   `CREATE INDEX IF NOT EXISTS idx_occ_date ON task_occurrences(occur_date)`,
+  `ALTER TABLE tasks DROP COLUMN IF EXISTS plan_date`,
+  // 手动排序：0 表示未排序，>0 为用户手动调整后的顺序（同组内数字越小越靠前）。
+  `ALTER TABLE stages ADD COLUMN IF NOT EXISTS sort_order INT NOT NULL DEFAULT 0`,
+  `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS sort_order INT NOT NULL DEFAULT 0`,
 ]
 
 const schemaReady = new Map<string, Promise<void>>()

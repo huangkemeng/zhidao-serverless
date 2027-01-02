@@ -21,7 +21,7 @@ import { futureOccurrences } from './tasks'
 import type { CalendarResp, TaskItem, TeamResp, TodayResp } from './types'
 import { datePart, validateDateField } from './validate'
 
-function occurrenceItem(
+export function occurrenceItem(
   row: TaskViewRow,
   occurDate: string,
   completed: boolean,
@@ -42,7 +42,7 @@ function occurrenceItem(
 }
 
 // CST 当日 00:00 对应的时间点:日历日期(UTC 零点表示)减 8 小时。
-function cstDayStart(dateStr: string): Date {
+export function cstDayStart(dateStr: string): Date {
   const d = parseDate(dateStr)
   if (!d) return new Date(0)
   return new Date(d.getTime() - 8 * 60 * 60 * 1000)
@@ -57,6 +57,7 @@ export async function Today(app: App, uid: string, scopeRaw: string): Promise<To
   const rows = await listTaskViewsForUser(app, uid)
   const overdue: TaskItem[] = []
   const todayItems: TaskItem[] = []
+  const unplanned: TaskItem[] = []
   const completed: TaskItem[] = []
   const byID = new Map<string, TaskViewRow>()
   for (const tr of rows) {
@@ -77,10 +78,14 @@ export async function Today(app: App, uid: string, scopeRaw: string): Promise<To
       continue
     }
     if (tr.status === TaskPending || tr.status === TaskDoing) {
+      // 开始时间已到（含早已开始未完成）就归入「今天要做」；没设开始且截止未到的先进「未计划」池。
+      const startDay = datePart(tr.start_date)
       if (dueDay < today) {
         overdue.push(occurrenceItem(tr, dueDay, false, true, null, '', ''))
-      } else if (dueDay === today) {
+      } else if ((startDay !== '' && startDay <= today) || dueDay === today) {
         todayItems.push(occurrenceItem(tr, dueDay, false, false, null, '', ''))
+      } else if (startDay === '') {
+        unplanned.push(occurrenceItem(tr, dueDay, false, false, null, '', ''))
       }
     } else if (tr.status === TaskDone) {
       const completedAt = toDate(tr.completed_at)
@@ -115,8 +120,12 @@ export async function Today(app: App, uid: string, scopeRaw: string): Promise<To
     return a.title < b.title ? -1 : a.title > b.title ? 1 : 0
   })
   todayItems.sort((a, b) => (a.title < b.title ? -1 : a.title > b.title ? 1 : 0))
+  unplanned.sort((a, b) => {
+    if (a.dueDate !== b.dueDate) return a.dueDate < b.dueDate ? -1 : 1
+    return a.title < b.title ? -1 : a.title > b.title ? 1 : 0
+  })
   completed.sort((a, b) => (a.completedAt === b.completedAt ? 0 : a.completedAt > b.completedAt ? -1 : 1))
-  return { date: today, overdue, today: todayItems, completed }
+  return { date: today, overdue, today: todayItems, unplanned, completed }
 }
 
 export async function Calendar(

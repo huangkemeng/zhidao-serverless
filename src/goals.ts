@@ -6,12 +6,14 @@ import {
   getStageRow,
   latestStageDue,
   latestStageStart,
+  listStageRowsForGoal,
   listTaskViewsForGoal,
+  nextStageSortOrder,
   syncGoalStatus,
   type StageRow,
 } from './rows'
 import { formatTime, todayStr, toDate } from './time'
-import type { GoalListResp, GoalResp, OkResp, Stage, StageResp } from './types'
+import type { GoalListResp, GoalResp, OkResp, ReorderReq, Stage, StageResp } from './types'
 import {
   datePart,
   normalizeDateTimeField,
@@ -138,6 +140,7 @@ async function stageItem(app: App, s: StageRow): Promise<Stage> {
     startDate: s.start_date,
     dueDate: s.due_date,
     status: completed ? StatusCompleted : StatusActive,
+    sortOrder: s.sort_order,
     createdAt: formatTime(toDate(s.created_at) ?? new Date(0)),
     completedAt: completed && completedAtDate ? formatTime(completedAtDate) : '',
     progress: { done, total },
@@ -176,10 +179,11 @@ export async function CreateStage(app: App, uid: string, req: CreateStageReq): P
     }
   }
   const id = crypto.randomUUID()
+  const sortOrder = await nextStageSortOrder(app, req.goalId)
   await queryRows(
     app,
-    `INSERT INTO stages (id, goal_id, title, description, start_date, due_date, status) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-    [id, req.goalId, title, req.description, startDate, dueDate, StatusActive],
+    `INSERT INTO stages (id, goal_id, title, description, start_date, due_date, status, sort_order) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [id, req.goalId, title, req.description, startDate, dueDate, StatusActive, sortOrder],
   )
   const s = await getStageRow(app, id)
   if (!s) {
@@ -238,4 +242,39 @@ export async function DeleteStage(app: App, uid: string, id: string): Promise<Ok
   await queryRows(app, `DELETE FROM stages WHERE id = $1`, [id])
   await syncGoalStatus(app, stage.goal_id)
   return { message: '已删除' }
+}
+
+// ---- 阶段顺序 ----
+
+// ReorderStages 按传入顺序重排阶段：ids 必须恰好覆盖目标下全部阶段，按数组顺序赋 1..N。
+export async function ReorderStages(
+  app: App,
+  uid: string,
+  goalID: string,
+  req: ReorderReq,
+): Promise<OkResp> {
+  await requireGoalAccess(app, uid, goalID)
+  const rows = await listStageRowsForGoal(app, goalID)
+  const ids = req.ids
+  if (ids.length === 0) {
+    return { message: '顺序已保存' }
+  }
+  const known = new Set(rows.map((s) => s.id))
+  if (
+    ids.length !== rows.length ||
+    new Set(ids).size !== ids.length ||
+    !ids.every((id) => known.has(id))
+  ) {
+    throw BadRequest('阶段列表已变化，请刷新后重试')
+  }
+  const sql = app.sql
+  await sql.transaction(
+    ids.map((id, i) =>
+      sql.query(
+        `UPDATE stages SET sort_order = $1, updated_at = NOW() WHERE id = $2 AND goal_id = $3`,
+        [i + 1, id, goalID],
+      ),
+    ),
+  )
+  return { message: '顺序已保存' }
 }
